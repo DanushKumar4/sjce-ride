@@ -79,6 +79,22 @@ async function guard(fn) {
     console.error(e);
   }
 }
+// A fresh browser has its own demo. Only explicitly shared links join a different one.
+function demoSpace() {
+  const invite = location.hash.match(/^#demo=([0-9a-f]{48})$/);
+  if (page === "login" && invite) {
+    localStorage.rideSpace = invite[1];
+    history.replaceState(null, "", location.pathname);
+  }
+  if (!localStorage.rideSpace)
+    localStorage.rideSpace = Array.from(
+      crypto.getRandomValues(new Uint8Array(24)),
+      (b) => b.toString(16).padStart(2, "0"),
+    ).join("");
+  return page === "login"
+    ? localStorage.rideSpace
+    : store.space || localStorage.rideSpace;
+}
 async function api(action, data = {}) {
   let res;
   try {
@@ -86,10 +102,11 @@ async function api(action, data = {}) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "X-Ride-Space": demoSpace(),
         Authorization: "Bearer " + (store.token || ""),
       },
       body: JSON.stringify({ direction: dir, ...data }),
-      signal: AbortSignal.timeout(14000),
+      signal: AbortSignal.timeout(28000),
     });
   } catch {
     throw Error("Server unavailable. Check the connection and try again.");
@@ -134,7 +151,7 @@ async function login() {
     });
   };
   const footer = $("footer");
-  footer.innerHTML = `<span class="small">${config.demo ? "Local preview · Sample transport records" : "SJCE Ride · Transport services"}</span><a class="pill" href="${url("language")}">Language</a>`;
+  footer.innerHTML = `<span class="small">${config.demo ? (config.hosted ? "Demo · Sample accounts only" : "Local preview · Sample transport records") : "SJCE Ride · Transport services"}</span><a class="pill" href="${url("language")}">Language</a>`;
   roles.forEach((r, i) => {
     bind($("#tab-" + r), () => select(i));
     const panel = $("#panel-" + r),
@@ -158,6 +175,7 @@ async function login() {
         pw.type === "password" ? "visibility" : "visibility_off",
       );
     });
+    if (config.hosted && i) btns[3].hidden = true;
     if (i) bind(btns[3], () => register(r, reg.cloneNode(true)));
     form.onsubmit = (e) => {
       e.preventDefault();
@@ -170,6 +188,8 @@ async function login() {
         });
         store.clear();
         store.token = data.token;
+        store.space = localStorage.rideSpace;
+        store.hosted = config.hosted ? "yes" : "no";
         location.replace(url(r === "driver" ? "driver" : "home"));
       });
     };
@@ -185,6 +205,20 @@ async function login() {
       });
     }
   });
+  if (config.hosted) {
+    put(
+      $("header p"),
+      "Choose a role and use a sample account. Use the same browser for all three tabs. Avoid entering personal information.",
+    );
+    $("footer").insertAdjacentHTML(
+      "beforeend",
+      button("New demo", "pill fresh-demo"),
+    );
+    bind($(".fresh-demo"), () => {
+      localStorage.removeItem("rideSpace");
+      location.reload();
+    });
+  }
   select(0);
 }
 function register(role, reg) {
@@ -990,13 +1024,6 @@ function drivers() {
         "beforeend",
         '<p class="small" id="pending"></p>',
       );
-      $("footer").insertAdjacentHTML(
-        "afterend",
-        '<div class="row"><span class="small">SJCE Ride</span>' +
-          button("Sign out", "pill") +
-          "</div>",
-      );
-      bind($("footer+div button"), signout);
       all("#bus-sheet,#notif-sheet,#emergency-sheet").forEach((e) =>
         e.remove(),
       );
@@ -1177,7 +1204,6 @@ function live(tr) {
       '<div class="row" id="tools">' +
         button("", "pill") +
         button("Stop list", "pill") +
-        button("Sign out", "pill") +
         "</div>",
     );
     $("main").insertAdjacentHTML(
@@ -1262,7 +1288,7 @@ function live(tr) {
     numbers[1],
     count.teacher + (count.teacher === 1 ? " teacher" : " teachers"),
   );
-  const [share, list, out] = $("#tools").children;
+  const [share, list] = $("#tools").children;
   put(share, gpsWatch !== null ? "Stop GPS" : "Share GPS");
   share.classList.toggle("dark", gpsWatch !== null);
   bind(share, gps);
@@ -1278,7 +1304,7 @@ function live(tr) {
         .join(""),
     ),
   );
-  bind(out, signout);
+
   const [cap, skip, emergency] = all("main>div:not(#tools)>button");
   put(cap, tr("CAPACITY", "இடம்"));
   put(skip, tr("SKIP STOP", "தவிர்"));
@@ -1303,14 +1329,165 @@ function live(tr) {
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();
 });
+// Keep the ride mounted while switching tabs so GPS and the wait timer continue.
+function driverNavigation() {
+  if (U?.role !== "driver") return;
+  const tamil = localStorage.lang === "ta";
+  const label = (en, ta) => (tamil ? ta : en);
+  if (!$("#driver-tabs")) {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `
+      <div id="driver-account" hidden>
+        <div class="account-top"><h1 tabindex="-1"></h1><button aria-label="Notifications">${ic("notifications")}<i></i></button></div>
+        <div class="identity"><div class="portrait"></div><h2></h2><p></p></div>
+        <div class="account-info"></div>
+        <div class="account-preferences">
+          <button id="driver-language"></button>
+          <button id="driver-sound"></button>
+        </div>
+        <button id="driver-logout" class="action"></button>
+      </div>
+      <nav id="driver-tabs" aria-label="Driver navigation">
+        <button type="button" aria-controls="ride-view">${ic("directions_bus")}<b></b></button>
+        <button type="button" aria-controls="driver-account">${ic("person")}<b></b></button>
+      </nav>`,
+    );
+    root.id = "ride-view";
+    let scroll = 0;
+    const show = () => {
+      const onProfile = location.hash === "#profile";
+      if (onProfile && !root.hidden) scroll = window.scrollY;
+      root.hidden = onProfile;
+      $("#driver-account").hidden = !onProfile;
+      all("#driver-tabs button").forEach((b, i) =>
+        b.setAttribute(
+          "aria-current",
+          i === Number(onProfile) ? "page" : "false",
+        ),
+      );
+      if (onProfile) $("#driver-account h1").focus({ preventScroll: true });
+      else if (map) requestAnimationFrame(() => map.invalidateSize());
+      window.scrollTo(0, onProfile ? 0 : scroll);
+    };
+    all("#driver-tabs button").forEach((b, i) =>
+      bind(b, () => {
+        history.replaceState(
+          null,
+          "",
+          location.pathname + location.search + (i ? "#profile" : ""),
+        );
+        show();
+      }),
+    );
+    window.addEventListener("hashchange", show);
+    bind($("#driver-logout"), signout);
+    if (store.hosted === "yes") {
+      $("#driver-logout").insertAdjacentHTML(
+        "beforebegin",
+        button("Copy demo invite", "action invite"),
+      );
+      bind($(".invite"), async () => {
+        if (
+          !confirm(
+            "Anyone with this link can join the sample trip, including seeing shared GPS. Only share it with people you trust.",
+          )
+        )
+          return;
+        await navigator.clipboard.writeText(
+          location.origin + "/#demo=" + store.space,
+        );
+        toast("Demo sign-in link copied.");
+      });
+    }
+    bind($("#driver-language"), () => {
+      localStorage.lang = localStorage.lang === "ta" ? "en" : "ta";
+      render();
+    });
+    bind($("#driver-sound"), () => {
+      localStorage.voice = localStorage.voice === "off" ? "on" : "off";
+      if (localStorage.voice === "on")
+        speak(
+          localStorage.lang === "ta"
+            ? "குரல் அறிவிப்பு இயக்கப்பட்டது"
+            : "Voice alerts enabled",
+        );
+      render();
+    });
+    show();
+  }
+  const tabs = all("#driver-tabs b");
+  put(tabs[0], label("Ride", "பயணம்"));
+  put(tabs[1], label("Profile", "சுயவிவரம்"));
+  put($("#driver-account h1"), label("My profile", "என் சுயவிவரம்"));
+  bell($(".account-top button"));
+  const portrait = $(".portrait");
+  if (!portrait.childNodes.length) {
+    if (D.demo && U.id === "9000000012")
+      portrait.innerHTML = '<img alt="" src="/assets/1441543.png">';
+    else put(portrait, U.name.slice(0, 1).toUpperCase());
+  }
+  put($(".identity h2"), U.name);
+  put(
+    $(".identity p"),
+    label("Bus driver", "பேருந்து ஓட்டுநர்") + " · SJCE Transport",
+  );
+  const bus = T?.bus || busNo,
+    direction = T?.direction || dir;
+  const items = [
+    ["call", label("Phone number", "தொலைபேசி"), U.id],
+    [
+      "directions_bus",
+      label(T ? "Current bus" : "Selected bus", "பேருந்து"),
+      bus + " · " + D.buses[bus],
+    ],
+    [
+      "route",
+      label("Direction", "திசை"),
+      direction === "college"
+        ? label("Towards College", "கல்லூரி நோக்கி")
+        : label("Towards Home", "வீடு நோக்கி"),
+    ],
+    [
+      "schedule",
+      label("Trip status", "பயண நிலை"),
+      T
+        ? T.phase === "complete"
+          ? label("Final check", "இறுதி சரிபார்ப்பு")
+          : label("On trip", "பயணத்தில்")
+        : label("Off trip", "பயணம் இல்லை"),
+    ],
+  ];
+  const row = (icon, caption, value) =>
+    `<span class="material-symbols-outlined" aria-hidden="true">${icon}</span><span>${esc(caption)}</span><strong>${esc(value)}</strong>`;
+  $(".account-info").innerHTML = items
+    .map((x) => "<div>" + row(...x) + "</div>")
+    .join("");
+  $("#driver-language").innerHTML =
+    row("translate", label("Language", "மொழி"), tamil ? "தமிழ்" : "English") +
+    ic("chevron_right");
+  const voice = localStorage.voice !== "off";
+  $("#driver-sound").setAttribute("aria-pressed", voice);
+  $("#driver-sound").innerHTML =
+    row(
+      voice ? "volume_up" : "volume_off",
+      label("Voice alerts", "குரல் அறிவிப்பு"),
+      voice ? label("On", "ஆம்") : label("Off", "இல்லை"),
+    ) + ic(voice ? "toggle_on" : "toggle_off");
+  $("#driver-logout").innerHTML =
+    ic("logout") + " " + label("Sign out", "வெளியேறு");
+}
+
 function render() {
   if (
     (U.role === "driver") !==
     ["driver", "routes", "live", "end"].includes(page)
   )
     return location.replace(url(U.role === "driver" ? "driver" : "home"));
-  if (U.role === "driver") drivers();
-  else rider();
+  if (U.role === "driver") {
+    drivers();
+    driverNavigation();
+  } else rider();
   ready = true;
 }
 async function boot() {
@@ -1323,13 +1500,16 @@ async function boot() {
       setInterval(tick, 500);
       if (store.sharing === "on" && T) gps();
     }
+    let polling = false;
     setInterval(async () => {
+      if (polling || (document.hidden && page !== "live")) return;
+      polling = true;
       try {
         await update();
       } catch (e) {
         $("#offline").hidden = false;
         console.error(e);
-      }
+      } finally { polling = false; }
     }, 3000);
     document.addEventListener("pointerdown", unlock, { once: true });
   }

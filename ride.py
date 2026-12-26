@@ -3,6 +3,9 @@
 import json, os, sqlite3, re, math, secrets, hashlib, time, datetime as dt
 from pathlib import Path
 from contextlib import contextmanager
+from contextvars import ContextVar
+
+REQUEST_DB = ContextVar("request_db", default=None)
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.environ.get("RIDE_DB", ROOT / "data/ride.sqlite3"))
@@ -49,6 +52,10 @@ def one(c, sql, *args):
 
 @contextmanager
 def database():
+    if REQUEST_DB.get() is not None:
+        with REQUEST_DB.get() as c:
+            yield c
+        return
     c = sqlite3.connect(DB, timeout=8)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
@@ -61,7 +68,8 @@ def database():
 
 
 def init():
-    DB.parent.mkdir(exist_ok=True, parents=True)
+    if REQUEST_DB.get() is None:
+        DB.parent.mkdir(exist_ok=True, parents=True)
     with database() as c:
         c.executescript((ROOT / "schema.sql").read_text())
         if DEMO and not one(c, "SELECT id FROM users LIMIT 1"):

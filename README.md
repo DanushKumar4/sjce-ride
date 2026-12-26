@@ -2,7 +2,18 @@
 
 A locally runnable integration of your Stitch export and a Python + SQLite backend. No admin portal is included. The frontend, JS, images, compiled CSS, fonts and map library are bundled. The default route diagram works offline. No Node tooling, database installation, API key or pip install is needed for the local app.
 
-## Start here
+## [Open the SJCE Ride demo](https://sjce-ride.vercel.app/)
+
+Choose **Driver → Use sample driver account**. The bottom bar has two buttons.
+
+- **Ride** returns to the trip without stopping the location watch or resetting the boarding countdown.
+- **Profile** shows the signed-in driver, phone number, selected bus, registration plate, direction and trip status. Change language and voice alerts here or sign out.
+
+For a shared test, open the link in separate tabs in one browser and select different sample roles. To join from another device, the driver can use **Profile → Copy demo invite**. Treat the invite as private. Anyone with it can use the sample accounts and see any GPS location you share. Use sample information only. This demo does not contact the transport office.
+
+The Vercel function in `api/index.py` uses an isolated, compressed SQLite snapshot per demo group in a private Vercel Blob store. Writes use conditional updates and request a one-day expiry. The server reads the current snapshot directly for each request. This is temporary demo storage. For local use, the app still runs on SQLite with no cloud credentials. The hosted preview disables account registration. To deploy this build in another Vercel project, connect a private Blob store with `BLOB_READ_WRITE_TOKEN`, use the repository root and the included `vercel.json`, and leave demo mode enabled. Never put the token in browser code.
+
+## Start locally
 
 1. Extract the entire ZIP. Use a writable folder and Python 3.11 or newer with OpenSSL support. The build was tested with Python 3.12.
 2. **Windows** — Double-click **Start-Windows.bat**, or run `py -3 server.py --open` in this folder. **macOS / Linux** — Run `sh start.sh` or `python3 server.py --open`.

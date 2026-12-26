@@ -439,3 +439,201 @@ dialog .stack {
     gap: 4px;
   }
 }
+/* Driver navigation and account */
+#ride-view,
+#driver-account {
+  padding-bottom: calc(98px + env(safe-area-inset-bottom));
+}
+#driver-tabs {
+  position: fixed;
+  z-index: 100;
+  bottom: 0;
+  inset-inline: 0;
+  max-width: 390px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  background: white;
+  border-top: 1px solid #dee5ef;
+  box-shadow: 0 -6px 22px #12234108;
+  padding: 8px 18px calc(8px + env(safe-area-inset-bottom)) !important;
+}
+#driver-tabs button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  color: #52617b;
+  font:
+    600 12px Inter,
+    sans-serif;
+  border-radius: 16px;
+  padding: 7px;
+  min-height: 54px;
+}
+#driver-tabs button[aria-current="page"] {
+  color: #14213e;
+  background: #ffefb7;
+}
+#driver-tabs .material-symbols-outlined {
+  font-size: 24px;
+}
+#driver-account {
+  max-width: 390px;
+  min-height: 100dvh;
+  margin: auto;
+  padding-inline: 20px;
+  padding-top: 20px;
+  color: #152240;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: #f7f8fa;
+  font:
+    500 14px Inter,
+    sans-serif;
+}
+#driver-account[hidden],
+#ride-view[hidden] {
+  display: none !important;
+}
+.account-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.account-top h1,
+.identity h2 {
+  font:
+    700 23px "Plus Jakarta Sans",
+    sans-serif;
+  letter-spacing: -0.6px;
+}
+.account-top h1 {
+  outline: none;
+}
+.account-top button {
+  width: 44px;
+  height: 44px;
+  background: white;
+  border: 1px solid #cdd7e5;
+  border-radius: 16px;
+  position: relative;
+}
+.account-top i {
+  position: absolute;
+  right: 8px;
+  top: 7px;
+  background: #df2626;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.identity,
+.account-info,
+.account-preferences {
+  border-radius: 22px;
+  background: white;
+  border: 1px solid #dfe6f0;
+  box-shadow: 0 3px 6px #17294b06;
+  overflow: hidden;
+}
+.identity {
+  background: #14213e;
+  color: white;
+  text-align: center;
+  padding: 22px 12px;
+}
+.identity p {
+  color: #e5eaf5;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.identity h2 {
+  overflow-wrap: anywhere;
+  font-size: 21px;
+}
+.portrait {
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+  border: 3px solid #ffca28;
+  background: #fff1be;
+  color: #14213e;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  font-size: 26px;
+  overflow: hidden;
+}
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.account-info > div,
+.account-preferences button {
+  padding: 16px 13px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+  color: #53627a;
+}
+.account-info > div + div,
+.account-preferences button + button {
+  border-top: 1px solid #e7edf3;
+}
+#driver-account strong {
+  margin-left: auto;
+  color: #152240;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+#driver-sound[aria-pressed="true"] span:last-child {
+  color: #187345;
+}
+#driver-account .material-symbols-outlined {
+  flex-shrink: 0;
+}
+#driver-logout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #a72223;
+  border-color: #f4d3d3;
+}
+#tools button {
+  flex: 1;
+}
+@media (max-height: 900px) {
+  [data-page="driver"] #ride-view {
+    gap: 12px;
+    padding-top: 12px;
+  }
+  [data-page="driver"] #ride-view > section {
+    padding-block: 12px;
+  }
+  [data-page="driver"] #ride-view > section:nth-of-type(2) {
+    padding: 0;
+  }
+  [data-page="driver"] #ride-view > section:nth-of-type(2) button {
+    min-height: 72px;
+    padding-block: 10px;
+  }
+  [data-page="driver"] #ride-view > section:nth-of-type(3) > div:nth-child(2) {
+    height: clamp(82px, 12vh, 110px);
+  }
+}
+@media (max-height: 920px) {
+  [data-page="live"] #ride-view > section {
+    height: clamp(345px, 48dvh, 445px);
+  }
+  [data-page="live"] #ride-view main {
+    gap: 10px;
+  }
+}
