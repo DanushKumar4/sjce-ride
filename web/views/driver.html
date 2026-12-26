@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SJCE Ride · Driver</title><link rel="stylesheet" href="/assets/leaflet.css"><link rel="stylesheet" href="/views/driver.css"><link rel="stylesheet" href="/app.css"><script defer src="/assets/leaflet.js"></script><script defer src="/app.js"></script></head><body data-page="driver" class="bg-surface text-on-surface font-body antialiased loading">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-surface px-5 pt-5 pb-6 flex flex-col gap-4">
+
+    
+    <header class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <img src="/assets/1441543.png" alt="Driver Rajasekar" class="w-12 h-12 rounded-full object-cover border-2 border-primary shrink-0">
+        <div class="min-w-0">
+          <span id="greeting-text" class="font-headline text-title-lg text-navy block truncate">Good Morning, Rajasekar</span>
+          <span class="font-body text-body-sm text-on-surface-variant block">SJCE Transport</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" aria-label="Switch language" class="min-h-[44px] px-3 rounded-md bg-surface-container border border-outline font-headline text-label-md text-navy font-tamil">
+          <span id="home-lang-badge">தமிழ்</span>
+        </button>
+        <button type="button" aria-label="Notifications" class="relative w-11 h-11 rounded-md bg-surface-container border border-outline text-navy flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">notifications</span>
+          <span class="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-error"></span>
+        </button>
+      </div>
+    </header>
+
+    
+    <section aria-label="Assigned bus" class="bg-surface-container border border-outline-variant rounded-xl p-4 shadow-sm flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <img src="/assets/847069.png" alt="College Bus Illustration" class="w-16 h-16 rounded-md object-cover border border-outline-variant shrink-0">
+        <div class="min-w-0">
+          <h1 id="active-bus-no" class="font-headline text-headline-md text-navy">BUS NO. 12</h1>
+          <span id="active-bus-plate" class="font-body text-body-sm text-on-surface-variant block tabular-nums">TN 07 AB 4521</span>
+          <div class="inline-flex items-center gap-1.5 mt-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-success" aria-hidden="true"></span>
+            <span class="font-label text-label-sm text-success">GPS Connected</span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="px-3 py-2 rounded-sm bg-surface-container-low border border-outline font-label text-label-sm text-navy shrink-0">
+        Change Bus
+      </button>
+    </section>
+
+    
+    <section aria-label="Trip direction" class="grid grid-cols-2 gap-3">
+      <button type="button" id="dir-college" class="min-h-[88px] p-3.5 rounded-lg bg-navy text-on-navy border-2 border-navy flex flex-col items-center justify-center gap-1.5 shadow-sm">
+        <span class="material-symbols-outlined text-headline-md text-primary" aria-hidden="true">account_balance</span>
+        <span class="font-headline text-title-md">Towards College</span>
+      </button>
+      <button type="button" id="dir-home" class="min-h-[88px] p-3.5 rounded-lg bg-surface-container text-navy border-2 border-outline flex flex-col items-center justify-center gap-1.5 shadow-sm">
+        <span class="material-symbols-outlined text-headline-md text-navy" aria-hidden="true">home</span>
+        <span class="font-headline text-title-md">Towards Home</span>
+      </button>
+    </section>
+
+    
+    <section aria-label="Today's journey" class="bg-surface-container border border-outline-variant rounded-xl p-4 shadow-sm flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider block">Today's Journey</span>
+          <h2 class="font-headline text-title-lg text-navy mt-0.5">Route 04 • Tambaram → SJCE Campus</h2>
+        </div>
+        <span class="px-3 py-1 rounded-full bg-amber-soft text-on-amber-soft font-headline text-label-md tabular-nums">7:20 AM</span>
+      </div>
+
+      
+      <div class="relative h-[120px] rounded-md overflow-hidden border border-outline-variant bg-surface-container-low">
+        <svg></svg>
+        <span class="absolute bottom-2 right-2 px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant font-label text-label-sm text-navy tabular-nums">
+          12 Stops
+        </span>
+      </div>
+    </section>
+
+    
+    <div class="flex flex-col gap-3">
+      <a href="#" class="min-h-[60px] w-full rounded-lg bg-primary text-on-primary font-headline text-title-lg flex items-center justify-center gap-2.5 shadow-sm">
+        <span class="material-symbols-outlined text-headline-md" aria-hidden="true">navigation</span>
+        <span>START TRIP</span>
+      </a>
+
+      <a href="#" class="min-h-[60px] w-full rounded-lg bg-surface-container border-2 border-navy text-navy font-headline text-title-md flex items-center justify-center gap-2">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">alt_route</span>
+        <span>SELECT OR CHANGE ROUTE</span>
+      </a>
+    </div>
+
+    
+    <footer class="grid grid-cols-2 gap-3 pt-1">
+      <button type="button" class="min-h-[60px] px-3 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center gap-2 text-navy font-label text-label-md">
+        <span class="material-symbols-outlined text-title-lg text-success" aria-hidden="true">mic</span>
+        <span id="home-voice-label">Voice Assistant Enabled</span>
+      </button>
+
+      <button type="button" class="min-h-[60px] px-3 rounded-lg bg-error-soft border border-error flex items-center justify-center gap-2 text-on-error-soft font-headline text-label-md">
+        <span class="material-symbols-outlined text-title-lg text-error" aria-hidden="true">emergency_home</span>
+        <span>Emergency Assistance</span>
+      </button>
+    </footer>
+
+    
+    </div>
+
+  </body></html>

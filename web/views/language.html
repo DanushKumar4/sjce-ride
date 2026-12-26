@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SJCE Ride · Language</title><link rel="stylesheet" href="/assets/leaflet.css"><link rel="stylesheet" href="/views/language.css"><link rel="stylesheet" href="/app.css"><script defer src="/assets/leaflet.js"></script><script defer src="/app.js"></script></head><body data-page="language" class="bg-surface text-on-surface font-body antialiased loading">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-surface flex flex-col justify-between px-page-margin py-gutter-lg">
+
+    
+    <header class="flex flex-col gap-gutter-lg pt-gutter-xs">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-10 h-10 rounded-DEFAULT bg-primary flex items-center justify-center border border-on-surface shrink-0">
+            <svg width="22" height="22" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+              <path d="M14 2C9.58 2 6 5.58 6 10C6 15.25 14 25 14 25C14 25 22 15.25 22 10C22 5.58 18.42 2 14 2Z" fill="#FFD84D"></path>
+              <rect x="9.5" y="6.5" width="9" height="7.5" rx="2" fill="#123C32"></rect>
+              <rect x="11" y="8" width="6" height="2.8" rx="0.8" fill="#DDF5E9"></rect>
+              <circle cx="11.5" cy="12.5" r="0.9" fill="#FFD84D"></circle>
+              <circle cx="16.5" cy="12.5" r="0.9" fill="#FFD84D"></circle>
+            </svg>
+          </div>
+          <span class="font-headline text-title-lg text-on-surface tracking-tight">CampusRide</span>
+        </div>
+
+        <a href="#" class="font-headline text-label-md text-on-surface-variant hover:text-on-surface transition-colors duration-state-change py-2 px-1">
+          Skip
+        </a>
+      </div>
+
+      
+      <div class="flex items-center gap-gutter-sm" aria-label="Step 1 of 2">
+        <div class="h-1.5 flex-1 rounded-full bg-primary"></div>
+        <div class="h-1.5 flex-1 rounded-full bg-outline"></div>
+      </div>
+
+      
+      <div class="flex flex-col gap-gutter-xs">
+        <h1 class="font-headline text-headline-lg-mobile text-on-surface text-balance">
+          Choose your <span class="bg-accent px-1.5 py-0.5 rounded-sm text-on-accent">language</span>
+        </h1>
+        <p class="font-body text-body-md text-on-surface-variant text-pretty">
+          Select the language you prefer for live bus alerts, route updates, and pickup reminders.
+        </p>
+      </div>
+    </header>
+
+    
+    <main class="flex-1 flex flex-col justify-center py-gutter-lg">
+      <div role="radiogroup" aria-label="App language" class="flex flex-col gap-gutter-md">
+
+        <button type="button" role="radio" aria-checked="true" class="lang-option w-full min-h-[76px] px-gutter-md py-gutter-md rounded-lg bg-secondary border border-primary flex items-center justify-between gap-gutter-md text-left transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <div class="flex items-center gap-gutter-md">
+            <span class="w-11 h-11 rounded-md bg-surface-container border border-outline flex items-center justify-center font-headline text-label-md text-primary shrink-0">EN</span>
+            <div class="flex flex-col">
+              <span class="font-headline text-title-md text-on-secondary">English</span>
+              <span class="font-body text-body-sm text-on-secondary">Default campus language</span>
+            </div>
+          </div>
+          <span class="lang-check material-symbols-outlined text-headline-md text-primary" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">check_circle</span>
+        </button>
+
+        <button type="button" role="radio" aria-checked="false" class="lang-option w-full min-h-[76px] px-gutter-md py-gutter-md rounded-lg bg-surface-container border border-outline-variant flex items-center justify-between gap-gutter-md text-left transition-colors duration-state-change hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <div class="flex items-center gap-gutter-md">
+            <span class="w-11 h-11 rounded-md bg-surface-container-low border border-outline-variant flex items-center justify-center font-headline text-label-md text-on-surface shrink-0">த</span>
+            <div class="flex flex-col">
+              <span class="font-headline text-title-md text-on-surface">தமிழ் (Tamil)</span>
+              <span class="font-body text-body-sm text-on-surface-variant">தமிழில் பயண அறிவிப்புகள்</span>
+            </div>
+          </div>
+          <span class="lang-check material-symbols-outlined text-headline-md text-outline" aria-hidden="true">radio_button_unchecked</span>
+        </button>
+
+      </div>
+    </main>
+
+    
+    <footer class="flex flex-col gap-gutter-sm pt-gutter-sm">
+      <a href="#" class="inline-flex items-center justify-center gap-gutter-sm w-full min-h-[48px] px-gutter-lg py-gutter-sm rounded-md bg-primary text-on-primary border border-primary font-headline text-label-lg transition-transform duration-state-change active:translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <span>Continue to GPS Setup</span>
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+      </a>
+      <p class="font-body text-body-sm text-on-surface-variant text-center">
+        You can change your language anytime in Profile settings.
+      </p>
+    </footer>
+  </div>
+
+  </body></html>

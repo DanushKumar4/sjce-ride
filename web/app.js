@@ -1,0 +1,1345 @@
+"use strict";
+const $ = (q, parent = document) => parent.querySelector(q),
+  all = (q, parent = document) => [...parent.querySelectorAll(q)];
+const page = document.body.dataset.page,
+  root = document.body.firstElementChild,
+  store = sessionStorage;
+const url = (k) =>
+  "/views/" +
+  k.split("#")[0] +
+  ".html" +
+  (k.includes("#") ? "#" + k.split("#")[1] : "");
+const go = (k) => location.assign(url(k));
+const esc = (x) =>
+  String(x)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const fmt = (t) =>
+  new Date(t * 1000).toLocaleTimeString("en-IN", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  });
+const ic = (name) =>
+  `<span class="material-symbols-outlined" aria-hidden="true">${name}</span>`;
+const put = (el, x) => {
+  el.textContent = x;
+};
+const bind = (el, fn) => {
+  el.onclick = (e) => {
+    e.preventDefault();
+    guard(fn);
+  };
+};
+const button = (label, cls = "action") =>
+  `<button type="button" class="${cls}">${esc(label)}</button>`;
+let D,
+  T,
+  U,
+  stamp = 0,
+  seq = 0,
+  dir = store.dir || "college",
+  alertTimer,
+  audioCtx,
+  locked = false;
+document.body.insertAdjacentHTML(
+  "beforeend",
+  '<dialog></dialog><div id="toast" role="status" hidden></div><div id="offline" role="alert" hidden>Connection lost · Last update only</div>',
+);
+const dlg = $("dialog");
+function toast(msg) {
+  const el = $("#toast");
+  el.hidden = false;
+  put(el, msg);
+  clearTimeout(alertTimer);
+  alertTimer = setTimeout(() => (el.hidden = true), 4600);
+}
+function modal(title, html) {
+  dlg.innerHTML = `<div class="row" style="margin-bottom:16px"><h2>${esc(title)}</h2><button class="pill" aria-label="Close">${ic("close")}</button></div><div class="stack">${html}</div>`;
+  bind($("button", dlg), () => dlg.close());
+  if (!dlg.open) dlg.showModal();
+}
+function choices(title, items, fn) {
+  modal(title, items.map((s) => button(s)).join(""));
+  all(".action", dlg).forEach((b, i) =>
+    bind(b, () => {
+      dlg.close();
+      return fn(items[i], i);
+    }),
+  );
+}
+async function guard(fn) {
+  try {
+    await fn();
+  } catch (e) {
+    if (dlg.open) dlg.close();
+    toast(e.message);
+    console.error(e);
+  }
+}
+async function api(action, data = {}) {
+  let res;
+  try {
+    res = await fetch("/api/" + action, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + (store.token || ""),
+      },
+      body: JSON.stringify({ direction: dir, ...data }),
+      signal: AbortSignal.timeout(14000),
+    });
+  } catch {
+    throw Error("Server unavailable. Check the connection and try again.");
+  }
+  const result = await res.json();
+  if (!res.ok) {
+    if (res.status === 401 && page !== "login") {
+      store.clear();
+      location.replace("/");
+    }
+    throw Error(result.error || "Please try again.");
+  }
+  return result;
+}
+async function signout() {
+  await api("logout");
+  store.clear();
+  location.replace("/");
+}
+async function login() {
+  const config = await api("config");
+  const roles = ["student", "teacher", "driver"];
+  let role = "student";
+  const driver = $("#panel-driver"),
+    reg = $("#driver-form-view");
+  reg.remove();
+  $("#driver-pending-view").remove();
+  driver.innerHTML = $("#panel-teacher")
+    .innerHTML.replaceAll("teacher-", "driver-")
+    .replace("Teacher Sign In", "Driver Sign In")
+    .replace("Teacher ID", "Phone number")
+    .replace("FAC-402", "9000000012")
+    .replace("Faculty Portal", "Driver Portal");
+  const select = (i) => {
+    role = roles[i];
+    $("#role-slider").style.transform = `translateX(${i * 100}%)`;
+    roles.forEach((r, j) => {
+      $("#panel-" + r).hidden = i !== j;
+      const b = $("#tab-" + r);
+      b.setAttribute("aria-selected", i === j);
+      b.style.color = i === j ? "white" : "#171717";
+    });
+  };
+  const footer = $("footer");
+  footer.innerHTML = `<span class="small">${config.demo ? "Local preview · Sample transport records" : "SJCE Ride · Transport services"}</span><a class="pill" href="${url("language")}">Language</a>`;
+  roles.forEach((r, i) => {
+    bind($("#tab-" + r), () => select(i));
+    const panel = $("#panel-" + r),
+      form = $("form", panel),
+      [id, pw] = all("input", form),
+      btns = all("button", form);
+    id.required = pw.required = true;
+    id.autocomplete = "username";
+    pw.autocomplete = "current-password";
+    if (i === 2) id.type = "tel";
+    bind(btns[0], () =>
+      modal(
+        "Password help",
+        '<p class="small">Contact the college transport office to verify your identity and request a password reset.</p>',
+      ),
+    );
+    bind(btns[1], () => {
+      pw.type = pw.type === "password" ? "text" : "password";
+      put(
+        $("span", btns[1]),
+        pw.type === "password" ? "visibility" : "visibility_off",
+      );
+    });
+    if (i) bind(btns[3], () => register(r, reg.cloneNode(true)));
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      unlock();
+      guard(async () => {
+        const data = await api("login", {
+          role: r,
+          id: id.value,
+          password: pw.value,
+        });
+        store.clear();
+        store.token = data.token;
+        location.replace(url(r === "driver" ? "driver" : "home"));
+      });
+    };
+    if (config.demo) {
+      panel.insertAdjacentHTML(
+        "beforeend",
+        button("Use sample " + r + " account", "sample"),
+      );
+      bind($(".sample", panel), () => {
+        id.value = ["22CS1048", "FAC-402", "9000000012"][i];
+        pw.value = "RideDemo!26";
+        form.requestSubmit();
+      });
+    }
+  });
+  select(0);
+}
+function register(role, reg) {
+  modal(
+    role === "teacher" ? "Teacher registration" : "Driver registration",
+    '<div id="signup"></div>',
+  );
+  $("#signup").append(reg);
+  reg.firstElementChild.remove();
+  const form = $("form", reg),
+    [name, id, email, pw, verify, code] = all("input", form);
+  all("input", form).forEach((i) => (i.required = true));
+  pw.minLength = 10;
+  pw.placeholder = "10+ characters";
+  id.placeholder = "10 digits";
+  if (role === "teacher") {
+    put(id.previousElementSibling, "Teacher ID");
+    id.type = "text";
+    id.inputMode = "text";
+    id.placeholder = "FAC-402";
+  }
+  const status = document.createElement("p");
+  status.className = "small";
+  form.append(status);
+  $("button", form).onclick = async () => {
+    try {
+      put(status, (await api("otp", { role, email: email.value })).message);
+    } catch (e) {
+      put(status, e.message);
+    }
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (pw.value !== verify.value) return put(status, "Passwords must match.");
+    try {
+      const r = await api("register", {
+        role,
+        email: email.value,
+        id: id.value,
+        password: pw.value,
+        name: name.value,
+        code: code.value,
+      });
+      modal("Approval pending", esc(r.message));
+    } catch (e) {
+      put(status, e.message);
+    }
+  };
+}
+function onboarding() {
+  if (page === "language") {
+    put($("header span"), "SJCE Ride");
+    put(
+      $("header p"),
+      "Choose a language for driver directions and stop announcements.",
+    );
+    put(
+      $("footer p"),
+      "Change this setting here or on the driver home screen.",
+    );
+    const bs = all("main button");
+    function select(i) {
+      localStorage.lang = i ? "ta" : "en";
+      bs.forEach((b, j) => {
+        b.style.background = i === j ? "#ddf5e9" : "white";
+        put(
+          b.lastElementChild,
+          i === j ? "check_circle" : "radio_button_unchecked",
+        );
+      });
+    }
+    bs.forEach((b, i) => bind(b, () => select(i)));
+    select(+(localStorage.lang === "ta"));
+    $("header a").href = "/";
+    $("footer a").href = url("gps");
+  } else {
+    all("a").forEach((b, i) => (b.href = i ? "/" : url("language")));
+    put(
+      $("main p"),
+      "Location is optional. Riders can see their own position on the map. Drivers can share bus GPS during a trip.",
+    );
+    put(
+      all("main p")[1],
+      "Your position stays on this device unless you share GPS as the driver.",
+    );
+    bind($("#allow-gps-btn"), () =>
+      navigator.geolocation.getCurrentPosition(
+        () => {
+          localStorage.locate = "1";
+          location.href = "/";
+        },
+        () => toast("Access denied. You can still sign in."),
+      ),
+    );
+  }
+}
+function unlock() {
+  try {
+    audioCtx ??= new AudioContext();
+    audioCtx.resume();
+  } catch {}
+}
+function chime() {
+  unlock();
+  if (D.prefs.vibrate && navigator.userActivation?.hasBeenActive)
+    navigator.vibrate?.([180, 90, 180]);
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator(),
+    volume = audioCtx.createGain();
+  osc.frequency.value = 880;
+  volume.gain.value = 0.13;
+  osc.connect(volume).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.55);
+}
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  const voice = new SpeechSynthesisUtterance(text);
+  voice.lang = localStorage.lang === "ta" ? "ta-IN" : "en-IN";
+  speechSynthesis.cancel();
+  speechSynthesis.speak(voice);
+}
+function notifications() {
+  const html = D.messages
+    .map(
+      (m) =>
+        `<div class="panel ${m.seen ? "" : "mint"}"><b>${esc(m.body)}</b><div class="small">${new Date(m.created * 1000).toLocaleString("en-IN")}</div></div>`,
+    )
+    .join("");
+  modal("Notifications", html || "No notifications yet.");
+  if (D.messages.length) return update("read", { last: D.messages[0].id });
+}
+function bell(b) {
+  b.setAttribute("aria-label", "Notifications");
+  bind(b, notifications);
+  if (b.children[1]) b.children[1].hidden = !D.messages.some((m) => !m.seen);
+}
+function handleMessages() {
+  const newest = D.messages[0]?.id || 0;
+  if (newest > Number(store.last || 0)) {
+    const recent = D.messages.filter(
+      (m) =>
+        !m.seen && m.id > Number(store.last || 0) && D.now - m.created < 120,
+    );
+    const alert =
+      recent.find((m) => m.kind === "incident" || m.kind === "alarm") ||
+      recent[0];
+    if (alert) {
+      toast(alert.body);
+      if (alert.kind === "alarm" || alert.kind === "incident") chime();
+      if (
+        U.role === "driver" &&
+        alert.kind === "pickup" &&
+        localStorage.voice !== "off"
+      )
+        speak(alert.body);
+    }
+    store.last = newest;
+  }
+}
+async function update(action = "state", fields = {}) {
+  if (locked && action === "state") return;
+  if (locked && action !== "state")
+    throw Error("Please wait for the last update.");
+  const n = ++seq;
+  locked = action !== "state";
+  try {
+    const result = await api(action, { trip: T?.id, idx: T?.idx, ...fields });
+    if (n !== seq) return;
+    $("#offline").hidden = true;
+    D = result;
+    T = D.trip;
+    U = D.user;
+    stamp = Date.now();
+    render();
+    handleMessages();
+  } finally {
+    if (n === seq) locked = false;
+  }
+}
+function report() {
+  const driver = U.role === "driver";
+  const options = driver
+    ? [
+        "Breakdown",
+        "Tyre puncture",
+        "Accident",
+        "Medical emergency",
+        "Delay",
+        "Road blocked",
+      ]
+    : ["Stop change", "Pickup issue", "Safety", "Other"];
+  modal(
+    driver ? "Emergency & delay" : "Contact transport",
+    `<form class="stack"><select class="field" aria-label="Category">${options.map((s) => "<option>" + s + "</option>").join("")}</select><textarea required maxlength="1200" rows="4" class="field" aria-label="Details" placeholder="Describe the issue or requested stop"></textarea>
+ <p class="small">Saved in the transport database. ${driver ? "This also alerts riders on your active trip. " : ""}For urgent help, contact emergency services directly.</p><button type="submit" class="action dark">Submit report</button></form>${D.office ? '<a class="action" href="tel:' + esc(D.office) + '">Call transport office</a>' : ""}`,
+  );
+  $("form", dlg).onsubmit = (e) => {
+    e.preventDefault();
+    guard(async () => {
+      $("button[type=submit]", dlg).disabled = true;
+      const r = await api("report", {
+        kind: $("select", dlg).value,
+        details: $("textarea", dlg).value,
+      });
+      modal(
+        "Report #" + r.id,
+        esc(r.delivery) + ". No office acknowledgement yet.",
+      );
+      await update();
+    });
+  };
+}
+
+let map,
+  routeLayer,
+  marker,
+  routeKey = "",
+  bounds,
+  path,
+  ready = false;
+const statusGPS = () =>
+  T?.fresh
+    ? "GPS · " + (D.now - T.gps) + "s ago"
+    : T?.gps
+      ? "Last GPS · " + fmt(T.gps)
+      : "Route preview";
+function draw(host, stops, padding = [35, 54]) {
+  if (!map) {
+    const div = document.createElement("div");
+    div.className = "mapwrap";
+    div.innerHTML = "<div></div>";
+    host.prepend(div);
+    map = L.map(div.firstChild, {
+      attributionControl: false,
+      zoomControl: false,
+      scrollWheelZoom: false,
+      zoomSnap: 0.1,
+    });
+    if (D.tiles || localStorage.mapTiles === "yes") {
+      L.control.attribution({ prefix: false }).addTo(map);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution:
+          '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }).addTo(map);
+    }
+    if (U.role !== "driver" && localStorage.locate === "1")
+      navigator.geolocation?.getCurrentPosition((p) =>
+        L.circleMarker([p.coords.latitude, p.coords.longitude], {
+          color: "blue",
+          radius: 6,
+        })
+          .addTo(map)
+          .bindTooltip("You"),
+      );
+    routeLayer = L.layerGroup().addTo(map);
+  }
+  if (page === "home" && !$("#tiles")) {
+    host.insertAdjacentHTML(
+      "beforeend",
+      button(
+        localStorage.mapTiles === "yes" ? "Route only" : "Street map",
+        "pill maptype",
+      ),
+    );
+    const tiles = $(".maptype");
+    tiles.id = "tiles";
+    tiles.hidden = D.tiles;
+    bind(tiles, () => {
+      localStorage.mapTiles = localStorage.mapTiles === "yes" ? "no" : "yes";
+      location.reload();
+    });
+  }
+  const pts = stops.map((s) => D.points[s]);
+  if (routeKey !== stops.join("|")) {
+    routeKey = stops.join("|");
+    routeLayer.clearLayers();
+    bounds = L.latLngBounds(pts);
+    map.fitBounds(bounds, {
+      padding,
+      maxZoom: 15,
+      animate: false,
+      ...(page === "live"
+        ? { paddingTopLeft: [42, 180], paddingBottomRight: [42, 95] }
+        : {}),
+    });
+    L.polyline(pts, { color: "white", weight: 10 }).addTo(routeLayer);
+    L.polyline(pts, {
+      color: U.role === "driver" ? "#193666" : "#123c32",
+      weight: 5,
+      lineJoin: "round",
+    }).addTo(routeLayer);
+    pts.forEach((p, i) => {
+      const mine = stops[i] === U.stop,
+        selected = mine || i === 0 || i === pts.length - 1;
+      L.circleMarker(p, {
+        radius: mine ? 9 : 6,
+        fillColor: mine ? "#ffda51" : "white",
+        fillOpacity: 1,
+        color: "#123c32",
+        weight: 3,
+      })
+        .addTo(routeLayer)
+        .bindTooltip(esc(stops[i]), {
+          permanent: selected,
+          direction: i === 0 ? "bottom" : "top",
+          offset: [0, i === 0 ? 8 : -8],
+          className: mine ? "mine" : "",
+        });
+    });
+  }
+  if (T && !["ended", "complete"].includes(T.phase)) {
+    const pos = T.gps
+      ? [T.lat, T.lon]
+      : pts[T.phase === "moving" ? Math.max(0, T.idx - 1) : T.idx];
+    if (T.fresh && (!marker || !map.getBounds().contains(pos)))
+      map.fitBounds(L.latLngBounds([...pts, pos]), { padding, animate: false });
+    if (!marker)
+      marker = L.marker(pos, {
+        icon: L.divIcon({
+          className: "busicon",
+          html: ic("directions_bus"),
+          iconSize: [34, 34],
+        }),
+      }).addTo(map);
+    marker.setLatLng(pos).setOpacity(T.fresh ? 1 : 0.8);
+  } else if (marker) {
+    marker.remove();
+    marker = null;
+  }
+}
+function center() {
+  map.invalidateSize();
+  if (T?.fresh && T.phase !== "ended") map.setView([T.lat, T.lon], 15);
+  else map.fitBounds(bounds, { padding: [36, 55] });
+}
+function nav() {
+  all("nav a").forEach(
+    (el, i) =>
+      (el.href = url(["home", "home#route-timeline", "alarm", "profile"][i])),
+  );
+  if ($("nav")) $("nav").setAttribute("aria-label", "Navigation");
+  if (["home", "hold"].includes(page)) {
+    const hdr = $("header");
+    bell($("button", hdr));
+    const avatar = $("img", hdr);
+    if (avatar && (!D.demo || U.role === "teacher" || U.id !== "22CS1048"))
+      avatar.outerHTML = `<div class="letter">${esc(U.name[0])}</div>`;
+    const lines = all("div>div>span", hdr);
+    put(
+      lines[0],
+      U.role === "teacher"
+        ? "Faculty portal"
+        : dir === "college"
+          ? "Morning pickup"
+          : "Journey home",
+    );
+    put(lines[1], U.name);
+  }
+}
+function rider() {
+  nav();
+  path = T?.path || D.plan;
+  const j = path.indexOf(U.stop),
+    n = T ? j - T.idx : null,
+    bus = T ? "Bus " + T.bus : "Route " + U.route,
+    eta = T?.eta[j];
+  const closed =
+    T &&
+    (n < 0 ||
+      ["ended", "complete"].includes(T.phase) ||
+      (!n && T.phase === "waiting"));
+  const status = D.hold?.status,
+    held = status === "waiting",
+    disabled = closed || T?.capacity === "Full";
+  const away = !T
+    ? "Awaiting driver"
+    : T.phase === "ended"
+      ? "Trip ended"
+      : n < 0
+        ? "Stop passed"
+        : T.phase === "complete"
+          ? "Trip complete"
+          : n === 0
+            ? T.phase === "waiting"
+              ? "At your stop"
+              : "Next stop"
+            : n + " stop" + (n === 1 ? "" : "s") + " away";
+  const label =
+    {
+      waiting: "View pickup request",
+      skipped: "Not travelling · Change",
+      boarded: "Boarded",
+      expired: "Pickup closed",
+      missed: "Stop skipped",
+    }[status] || "Hold My Place";
+  const result = eta != null ? (eta === 0 ? "Here" : eta + " min") : "—";
+  const time =
+    eta != null
+      ? "Est. " + fmt(D.now + 60 * eta)
+      : T?.phase === "ended"
+        ? "Ended " + fmt(T.ended)
+        : "Slot " + D.slots[dir];
+  const pickup = (status) => update("pickup", { status, stop: U.stop });
+  const pref = D.prefs,
+    save = () => update("prefs", { prefs: pref });
+  if (page === "home") {
+    const host = $("header+section");
+    if (!ready) {
+      $("svg", host).remove();
+      const [wide, focus] = all("button", host);
+      bind(wide, () => {
+        host.classList.toggle("mapwide");
+        setTimeout(center, 50);
+      });
+      bind(focus, center);
+      $("header>div").onclick = () => go("profile");
+      $("main").children[0].insertAdjacentHTML(
+        "afterend",
+        '<div id="trip-choice" class="row"><span class="small"></span>' +
+          button("", "pill") +
+          "</div>",
+      );
+    }
+    draw(host, path);
+    put($(".mapwrap+div span:last-child", host), statusGPS());
+    $(".mapwrap+div span:first-child", host).style.background = T?.fresh
+      ? "#16a34a"
+      : "#dc9f1b";
+    put(
+      $("#trip-choice span"),
+      (D.demo ? "Sample · " : "") +
+        (dir === "college" ? "Towards college" : "Towards home"),
+    );
+    put(
+      $("#trip-choice button"),
+      dir === "college" ? "Switch to home trip" : "Switch to college trip",
+    );
+    bind($("#trip-choice button"), () => {
+      store.dir = dir === "college" ? "home" : "college";
+      location.reload();
+    });
+    const [summary, assigned, , timeline] = all("main>section");
+    const info = summary.children[0],
+      low = summary.children[1];
+    put($("h1", info), bus);
+    put(
+      $("h1+span", info),
+      dir === "college" ? "Morning Route" : "Evening Route",
+    );
+    const right = info.lastElementChild.children;
+    put(right[0], T ? "Estimated arrival" : "Scheduled start");
+    put(right[1], T ? result : D.slots[dir]);
+    put(right[2], away);
+    put(low.children[0].lastElementChild, U.stop);
+    put(low.children[1].lastElementChild, T ? time : D.slots[dir]);
+    put(
+      low.lastElementChild.lastElementChild,
+      T && ["complete", "ended"].includes(T.phase)
+        ? "Finished"
+        : T?.capacity === "Not reported"
+          ? "In service"
+          : T?.capacity || "Scheduled",
+    );
+    put($("h2", assigned), U.stop);
+    put(
+      $("h2+span", assigned),
+      "Route " + U.route + " • " + (dir === "college" ? "Pickup" : "Drop-off"),
+    );
+    bind($("button", assigned), report);
+    put(
+      $("#hold-label"),
+      disabled && !held
+        ? status === "boarded"
+          ? "Boarded"
+          : closed
+            ? away
+            : "Bus full"
+        : label,
+    );
+    $("#hold-btn").disabled = disabled && !held;
+    bind($("#hold-btn"), () => go("hold"));
+    put(
+      $("#hold-hint"),
+      held
+        ? "Request saved · Tap to review"
+        : disabled
+          ? closed
+            ? "Pickup closed"
+            : "Bus full"
+          : "Confirm attendance at your assigned stop.",
+    );
+    timeline.innerHTML = `<h2 class="font-headline text-title-lg">${bus} journey</h2><div>${path
+      .map((s, i) => {
+        const current = T && i === T.idx && T.phase !== "ended",
+          past = T && (i < T.idx || T.phase === "ended");
+        return `<div class="waypoint ${past ? "past" : ""}"><i>${ic(current ? "directions_bus" : past ? "check_circle" : i === j ? "location_on" : "departure_board")}</i><div class="row ${i === j ? "gold" : current ? "mint" : ""}"><div><b>${esc(s)}</b><p class="small">${current ? (T.phase === "moving" ? "Next stop" : "Arrived") : past ? "Passed" : i === j ? "Your stop" : i === path.length - 1 ? "Destination" : "Scheduled"}</p></div><span>${T?.eta[i] != null ? T.eta[i] + " min" : ""}</span></div></div>`;
+      })
+      .join("")}</div>`;
+    if (!ready && location.hash)
+      setTimeout(() => timeline.scrollIntoView(), 100);
+  } else if (page === "hold") {
+    const card = $("#pickup-confirmed-card"),
+      main = $("#pickup-default-card");
+    main.hidden = held;
+    card.hidden = !held;
+    $("#proximity-banner").hidden = !T || n !== 2;
+    put(
+      $("#proximity-banner div span:last-child"),
+      bus + " is two stops away.",
+    );
+    put(
+      $("p", main),
+      U.stop +
+        " • " +
+        (status === "skipped" ? "Not travelling" : "Are you travelling today?"),
+    );
+    const here = !!(held && T && n === 0 && T.phase === "waiting");
+    put($("h2", card), here ? "Your bus is here" : "Pickup requested");
+    if (!$("#boarded"))
+      card.insertAdjacentHTML(
+        "beforeend",
+        '<button class="action dark" id="boarded">I have boarded</button>',
+      );
+    $("#boarded").hidden = !here;
+    bind($("#boarded"), async () => {
+      await pickup("boarded");
+      go("home");
+    });
+    put(
+      $("h2+span", card),
+      T
+        ? "Added to your driver’s stop list."
+        : "Saved for the driver who starts this trip.",
+    );
+    card.children[1].innerHTML = `<b>${esc(U.stop)} • ${bus}</b><div class="small">Request order #${D.hold?.position} · A seat is not guaranteed.</div>`;
+    bind($("button", card), () => pickup("cancelled"));
+    const b = $("#hold-place-btn");
+    b.disabled = !!disabled;
+    put(
+      b.parentElement.lastElementChild,
+      disabled
+        ? closed
+          ? "Pickup closed"
+          : "Bus is full"
+        : "Press and hold to confirm your pickup.",
+    );
+    $("#not-travelling-btn").disabled = !!closed;
+    bind($("#not-travelling-btn"), async () => {
+      await pickup("skipped");
+      toast("Not travelling on this trip.");
+    });
+    if (!ready) {
+      let timer,
+        done = false;
+      const reset = () => {
+        clearTimeout(timer);
+        $("#hold-place-fill").style.width = "0";
+      };
+      b.onpointerdown = (e) => {
+        if (b.disabled) return;
+        done = false;
+        b.setPointerCapture(e.pointerId);
+        $("#hold-place-fill").style.width = "100%";
+        timer = setTimeout(() => {
+          done = true;
+          reset();
+          guard(() => pickup("waiting"));
+        }, 650);
+      };
+      b.onpointercancel = b.onpointerup = reset;
+      b.onclick = (e) => {
+        if (!e.detail) guard(() => pickup("waiting"));
+        else if (!done) toast("Keep pressing to confirm.");
+      };
+    }
+    const toggle = $("#stay-ready-toggle");
+    toggle.checked = pref.enabled;
+    toggle.onchange = () => {
+      pref.enabled = toggle.checked;
+      guard(save);
+    };
+    put(
+      $("#stay-ready-status"),
+      pref.enabled ? "Arrival alerts are on" : "Arrival alerts are off",
+    );
+    put(
+      $('section[aria-label^="Stay"] p'),
+      "Choose a stop or time reminder for your trip.",
+    );
+    $("main a").href = url("alarm#settings");
+  } else if (page === "alarm") {
+    put($("h1+span"), bus);
+    put($("#view-alarm section div span:last-child"), away);
+    const summary = $("#view-alarm img+div").children;
+    put(summary[0], bus + " • " + U.stop);
+    put(summary[1], result);
+    put(summary[2], time);
+    const [yes, open, dismiss] = all("#view-alarm button");
+    yes.disabled = !!disabled && !held;
+    bind(yes, async () => {
+      if (!held) await pickup("waiting");
+      go("hold");
+    });
+    bind(open, () => go("home"));
+    bind(dismiss, async () => {
+      if (D.messages.length) await update("read", { last: D.messages[0].id });
+      go("home");
+    });
+    const switchTab = (i) => {
+      ["alarm", "settings"].forEach((k, j) => {
+        $("#view-" + k).hidden = i !== j;
+        const b = $("#tab-" + k);
+        b.setAttribute("aria-selected", i === j);
+        b.style.background = i === j ? "#123c32" : "white";
+        b.style.color = i === j ? "white" : "#171717";
+      });
+    };
+    if (!ready) {
+      window.onhashchange = () => switchTab(+(location.hash === "#settings"));
+      switchTab(+(location.hash === "#settings"));
+      bind($("#tab-alarm"), () => switchTab(0));
+      bind($("#tab-settings"), () => switchTab(1));
+    }
+    const rules = $("#view-settings");
+    put(
+      $("p", rules),
+      "Select one of each. Tap again to disable. Keep this tab open for alerts.",
+    );
+    all("section:first-child button", rules).forEach((b, i) => {
+      const k = i < 3 ? "stops" : "minutes",
+        val = [1, 2, 3, 5, 10, 15][i];
+      b.className = "pill " + (pref[k] === val ? "chosen" : "");
+      b.setAttribute("aria-pressed", pref[k] === val);
+      bind(b, () => {
+        pref[k] = val === pref[k] ? 0 : val;
+        return save();
+      });
+    });
+    all("input", rules).forEach((b, i) => {
+      const k = i ? "vibrate" : "enabled";
+      b.checked = pref[k];
+      b.onchange = () => {
+        pref[k] = b.checked;
+        guard(save);
+      };
+    });
+    put(all("input", rules)[1].previousElementSibling, "Vibration");
+    const days = all("input", rules)[1].parentElement.nextElementSibling
+      .lastElementChild;
+    days.innerHTML = [..."MTWTFSS"]
+      .map((x, i) =>
+        button(x, "pill " + (pref.days.includes(i) ? "chosen" : "")),
+      )
+      .join("");
+    days.style.cssText = "display:flex;gap:2px;flex-wrap:wrap";
+    all("button", days).forEach((b, i) =>
+      bind(b, () => {
+        pref.days = pref.days.includes(i)
+          ? pref.days.filter((x) => x !== i)
+          : [...pref.days, i];
+        return save();
+      }),
+    );
+    bind(all("button", rules).at(-1), chime);
+  } else if (page === "profile") {
+    const [hero, stats, details, links] = all("main section");
+    put($("h2", hero), U.name);
+    put($("p", hero), U.role === "teacher" ? "Faculty member" : "Student");
+    if (!D.demo || U.id !== "22CS1048")
+      $("img", hero).src = "/assets/898418.png";
+    const pills = all("p+div>span", hero);
+    put(pills[0], U.id);
+    put(pills[1], bus + " • " + U.stop);
+    stats.innerHTML = `<b>Today's pickup</b><p class="small">${esc(status || "No request yet")} · Towards ${dir}</p><a href="${url("hold")}" class="pill">Pickup details</a>`;
+    details.innerHTML = `<h2 class="font-headline text-title-lg">Transport details</h2>${[
+      ["ID", U.id],
+      ["Assigned route", U.route],
+      ["Stop", U.stop],
+      ["College", "SJCE"],
+      ["Office", D.office || "Not connected"],
+    ]
+      .map(
+        ([k, v]) =>
+          `<div class="row small"><span>${k}</span><b>${esc(v)}</b></div>`,
+      )
+      .join("")}`;
+    $("a", links).href = url("support");
+    put(
+      $("a span+span", links) || all("a span", links)[2],
+      "FAQs, reports & stop changes",
+    );
+    bind(all("a", links)[1], signout);
+  } else if (page === "support") {
+    $("header a").href = url("profile");
+    $("header").lastElementChild.textContent = "SJCE Ride";
+    $("main").innerHTML =
+      `<h1 class="font-headline text-headline-lg-mobile">How can we help today?</h1><div class="panel stack mint"><h2>College Transport Desk</h2>${button("Report an issue or request a stop change", "action dark")}</div><div class="stack"><h2 class="font-headline">Frequently asked questions</h2>
+   <details class="panel"><summary>Can I change my stop?</summary><p class="small">Send the office a request. Your current stop stays assigned until the college changes it.</p></details>
+   <details class="panel"><summary>How do reminders work?</summary><p class="small">Select thresholds in Reminders, test the sound and keep this tab open.</p></details>
+   <details class="panel"><summary>Is a seat reserved?</summary><p class="small">A hold tells your driver where to wait. It does not reserve a seat.</p></details></div>
+   <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)}<div class="small">${esc(r.details)}</div>${esc(r.delivery)}</div>`).join("") || "No reports yet."}`;
+    bind($("main button"), report);
+  }
+}
+
+let selected = JSON.parse(store.routes || "[]"),
+  busNo = store.bus,
+  confirmed = false,
+  gpsWatch = null,
+  lastGPS = 0,
+  voiceKey = "";
+function selectPath() {
+  const path = D.routes[selected[0]].slice();
+  selected.slice(1).forEach((id) =>
+    D.routes[id].forEach((s, i, stops) => {
+      if (!path.includes(s))
+        path.splice(
+          path.indexOf(stops.slice(i + 1).find((x) => path.includes(x))),
+          0,
+          s,
+        );
+    }),
+  );
+  return dir === "home" ? path.reverse() : path;
+}
+function startTrip() {
+  return update("start", { bus: busNo, routes: selected });
+}
+function drivers() {
+  const ta = localStorage.lang === "ta",
+    tr = (en, tamil) => (ta ? tamil : en);
+  if (T && page !== (T.phase === "complete" ? "end" : "live"))
+    return location.replace(url(T.phase === "complete" ? "end" : "live"));
+  if (!T && ["end", "live"].includes(page))
+    return location.replace(url("driver"));
+  if (!D.buses[busNo]) busNo = Object.keys(D.buses)[0];
+  const keys = Object.keys(D.routes).sort();
+  if (!selected.length || !selected.every((x) => keys.includes(x)))
+    selected = [keys.find((k) => !D.taken.includes(k)) || keys[0]];
+  const stops = selectPath(),
+    busy = selected.some((x) => D.taken.includes(x));
+  const requested = D.requests.filter((r) => selected.includes(r.route));
+  if (page === "driver") {
+    put($("#greeting-text"), tr("Hello, ", "வணக்கம், ") + U.name);
+    if (!D.demo || U.id !== "9000000012")
+      $("header img").src = "/assets/898418.png";
+    bind($("header button"), () => {
+      localStorage.lang = ta ? "en" : "ta";
+      render();
+    });
+    put($("#home-lang-badge"), ta ? "English" : "தமிழ்");
+    bell(all("header button")[1]);
+    put($("#active-bus-no"), "BUS NO. " + busNo);
+    put($("#active-bus-plate"), D.buses[busNo]);
+    $("#active-bus-plate+div").style.color = "#57647a";
+    $("#active-bus-plate+div span").style.background = "#8798b5";
+    put(
+      $("#active-bus-plate+div span:last-child"),
+      tr("GPS on trip screen", "பயணத்தில் GPS"),
+    );
+    const [assigned, directions, preview] = all("section");
+    bind($("button", assigned), () =>
+      choices(
+        "Choose bus",
+        Object.keys(D.buses).map((k) => "Bus " + k + " • " + D.buses[k]),
+        (_, i) => {
+          store.bus = busNo = Object.keys(D.buses)[i];
+          render();
+        },
+      ),
+    );
+    all("button", directions).forEach((b, i) => {
+      const k = i ? "home" : "college",
+        chosen = dir === k;
+      b.style.background = chosen ? "#152240" : "white";
+      b.style.color = chosen ? "white" : "#152240";
+      b.firstElementChild.style.color = chosen ? "#ffca28" : "#152240";
+      put(
+        b.lastElementChild,
+        i
+          ? tr("Towards Home", "வீடு நோக்கி")
+          : tr("Towards College", "கல்லூரி நோக்கி"),
+      );
+      bind(b, () => {
+        dir = store.dir = k;
+        selected = [];
+        store.routes = "[]";
+        return update();
+      });
+    });
+    put(
+      $("h2", preview),
+      "Route " + selected.join(" + ") + " • " + stops[0] + " → " + stops.at(-1),
+    );
+    put(preview.firstElementChild.lastElementChild, D.slots[dir]);
+    const previewMap = preview.children[1];
+    if (!ready) {
+      previewMap.innerHTML = "";
+      previewMap.style.position = "relative";
+      preview.insertAdjacentHTML(
+        "beforeend",
+        '<p class="small" id="pending"></p>',
+      );
+      $("footer").insertAdjacentHTML(
+        "afterend",
+        '<div class="row"><span class="small">SJCE Ride</span>' +
+          button("Sign out", "pill") +
+          "</div>",
+      );
+      bind($("footer+div button"), signout);
+      all("#bus-sheet,#notif-sheet,#emergency-sheet").forEach((e) =>
+        e.remove(),
+      );
+    }
+    draw(previewMap, stops, [24, 22]);
+    put(
+      $("#pending"),
+      busy
+        ? "Slot already covered. Choose another route."
+        : stops.length +
+            " stops · " +
+            (requested
+              .map((r) => r.stop + ": " + r.total + " requested")
+              .join(" • ") || "No pickup requests yet"),
+    );
+    const [start, choose] = all("a", root).filter(
+      (a) => !a.closest(".leaflet-container"),
+    );
+    start.classList.toggle("disabled", busy);
+    put(start.lastElementChild, tr("START TRIP", "பயணம் தொடங்கு"));
+    bind(start, startTrip);
+    put(
+      choose.lastElementChild,
+      tr("SELECT OR CHANGE ROUTE", "வழியைத் தேர்ந்தெடுக்கவும்"),
+    );
+    choose.href = url("routes");
+    const [voice, emergency] = all("footer button");
+    put(
+      $("#home-voice-label"),
+      tr("Voice alerts", "குரல் அறிவிப்பு") +
+        (localStorage.voice === "off" ? " · OFF" : " · ON"),
+    );
+    bind(voice, () => {
+      localStorage.voice = localStorage.voice === "off" ? "on" : "off";
+      if (localStorage.voice === "on")
+        speak(tr("Voice alerts enabled", "குரல் அறிவிப்பு இயக்கப்பட்டது"));
+      render();
+    });
+    bind(emergency, report);
+  } else if (page === "routes") {
+    const [host, area] = all("section");
+    if (!ready) {
+      $("svg", host).remove();
+      host.lastElementChild.remove();
+      host.style.height = "340px";
+      $("a", host).href = url("driver");
+      const [focus, plus, minus] = all("button", host);
+      bind(focus, center);
+      bind(plus, () => map.zoomIn());
+      bind(minus, () => map.zoomOut());
+      all("article", area).forEach((a) => a.remove());
+      $("#combine-btn").outerHTML = '<div id="route-list"></div>';
+    }
+    draw(host, stops);
+    put(
+      $("#map-summary-pill"),
+      selected.join(" + ") + " • " + stops.length + " stops",
+    );
+    put($("#combined-eta-badge"), D.slots[dir]);
+    const list = $("#route-list");
+    list.innerHTML =
+      keys
+        .map((k) => {
+          const used = D.taken.includes(k),
+            on = selected.includes(k);
+          const total = D.requests
+            .filter((r) => r.route === k)
+            .reduce((a, b) => a + b.total, 0);
+          return `<article class="row panel ${on && !used ? "mint" : ""}"><div><b>Route ${k}</b><p class="small">${esc(D.routes[k][0])} · ${total} requests</p></div>${button(used ? "Covered" : on ? "Selected" : "Select", "pill " + (on && !used ? "dark" : ""))}</article>`;
+        })
+        .join("") +
+      '<p class="small">Choose up to two routes. Tap a selected route to remove it.</p><p class="small" style="margin-top:8px">' +
+      stops.map(esc).join(" → ") +
+      "</p>";
+    all("button", list).forEach((b, i) => {
+      const k = keys[i];
+      b.disabled = D.taken.includes(k);
+      bind(b, () => {
+        if (busy) selected = [k];
+        else if (selected.includes(k)) {
+          if (selected.length === 1)
+            return toast("Select another route first.");
+          selected = selected.filter((x) => x !== k);
+        } else if (selected.length === 2)
+          return toast("Deselect a route first.");
+        else selected.push(k);
+        store.routes = JSON.stringify(selected);
+        render();
+      });
+    });
+    bind($("a", area), startTrip);
+    $("a", area).classList.toggle("disabled", busy);
+  } else if (page === "live") live(tr);
+  else if (page === "end") {
+    put($("header img+span"), "SJCE Ride • Bus " + T.bus);
+    put($("header>span"), "Final check");
+    put($("h1+p"), T.path.at(-1));
+    const [arrival, covered] = all("main section>div");
+    put(arrival.lastElementChild, fmt(T.arrived));
+    put(covered.lastElementChild, T.covered);
+    const check = $("#confirm-empty-btn"),
+      end = $("#end-trip-link");
+    bind(check, () => {
+      confirmed = !confirmed;
+      render();
+    });
+    check.setAttribute("aria-pressed", confirmed);
+    put(
+      $("#empty-check-icon"),
+      confirmed ? "check_box" : "check_box_outline_blank",
+    );
+    end.classList.toggle("dark", confirmed);
+    end.classList.toggle("disabled", !confirmed);
+    $("#check-hint").hidden = confirmed;
+    bind(end, async () => {
+      if (confirmed) {
+        store.routes = "[]";
+        await update("end", { empty: confirmed });
+      }
+    });
+  }
+}
+function gps() {
+  if (gpsWatch !== null) {
+    navigator.geolocation.clearWatch(gpsWatch);
+    gpsWatch = null;
+    store.sharing = "off";
+    return render();
+  }
+  if (!navigator.geolocation)
+    return toast("GPS requires localhost or a secure connection.");
+  store.sharing = "on";
+  gpsWatch = navigator.geolocation.watchPosition(
+    (pos) => {
+      if (!T || locked || Date.now() - lastGPS < 3000) return;
+      lastGPS = Date.now();
+      guard(() =>
+        update("gps", {
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          timestamp: pos.timestamp / 1000,
+        }),
+      );
+    },
+    (err) => {
+      toast("Location unavailable. Use stop controls while parked.");
+      if (err.code === 1 && gpsWatch !== null) gps();
+    },
+    { enableHighAccuracy: true, maximumAge: 4000, timeout: 25000 },
+  );
+  render();
+}
+function tick() {
+  if (page === "live" && T?.deadline) {
+    const s = Math.max(
+      0,
+      T.deadline - D.now - Math.floor((Date.now() - stamp) / 1000),
+    );
+    put(
+      $("#wait-countdown-card>div>div:last-child"),
+      s === 60 ? "1:00" : "0:" + String(s).padStart(2, "0"),
+    );
+  }
+}
+function live(tr) {
+  const host = $("section"),
+    i = T.idx,
+    s = T.path[i],
+    arrived = T.phase === "waiting";
+  if (!ready) {
+    $("svg", host).remove();
+    all("#bus-full-sheet,#skip-stop-sheet,#emergency-sheet").forEach((el) =>
+      el.remove(),
+    );
+    $("main section").insertAdjacentHTML(
+      "afterend",
+      '<div class="row" id="tools">' +
+        button("", "pill") +
+        button("Stop list", "pill") +
+        button("Sign out", "pill") +
+        "</div>",
+    );
+    $("main").insertAdjacentHTML(
+      "beforeend",
+      '<p class="small">Use controls only when parked. GPS sharing needs an open tab. The line connects stops and is not driving guidance.</p>',
+    );
+  }
+  draw(host, T.path, [42, 102]);
+  const top = host.children[1],
+    banner = host.children[2],
+    card = $("#pickup-toast"),
+    wait = $("#wait-countdown-card");
+  const count = D.counts[s] || { student: 0, teacher: 0 },
+    total = count.student + count.teacher;
+  put(top.firstElementChild.firstElementChild, "Bus " + T.bus);
+  put(top.firstElementChild.lastElementChild, statusGPS());
+  top.firstElementChild.lastElementChild.style.color = T.fresh
+    ? "#187940"
+    : "#57647a";
+  const [audio, inbox] = all("button", top);
+  bell(inbox);
+  const speech = tr(
+    (arrived ? "At " : "Next stop, ") +
+      s +
+      (total ? ". Wait for " + total + " passengers." : ""),
+    (arrived ? "நிறுத்தம் " : "அடுத்த நிறுத்தம் ") +
+      s +
+      (total ? " பயணிகள் " + total + " பேருக்காக காத்திருக்கவும்" : ""),
+  );
+  if (voiceKey !== speech && localStorage.voice !== "off") speak(speech);
+  voiceKey = speech;
+  bind(audio, () => speak(speech));
+  bind($("#nav-mic-btn"), () => speak(speech));
+  put($("#nav-voice-caption"), speech);
+  bind($("#nav-mic-btn+button"), center);
+  const labels = all("span", banner);
+  put(labels[0], "location_on");
+  put(labels[1], s);
+  put(
+    labels[2],
+    arrived ? "At stop" : total ? "Pickup requested" : "No requests",
+  );
+  const arrive = $("a", banner);
+  put(arrive, arrived ? tr("Depart", "புறப்படு") : tr("Arrive", "வருகை"));
+  arrive.classList.toggle("disabled", !!T.deadline);
+  arrive.style.padding = "12px";
+  bind(arrive, () => update(arrived ? "depart" : "arrive"));
+  card.hidden = arrived || !total;
+  wait.hidden = !arrived || !T.deadline;
+  if (!card.hidden) {
+    card.innerHTML = `<div class="row"><strong>${tr("WAIT AT", "காத்திருங்கள்")} ${esc(s)}</strong>${ic("location_on")}</div><p class="small">${count.student} students · ${count.teacher} teachers</p>`;
+  }
+  if (!wait.hidden) {
+    put($("span", wait), tr("WAIT AT ", "காத்திருங்கள் ") + s);
+    put(all("span", wait)[1], total + " pickup requests");
+    const [board, cont] = all("button", wait);
+    put(board, tr("ALL BOARDED", "அனைவரும் ஏறினர்"));
+    put(cont, tr("Stop list", "நிறுத்தங்கள்"));
+    cont.disabled = false;
+    bind(cont, () => $("#tools button:nth-child(2)").click());
+    bind(board, () => update("depart", { boarded: true }));
+    tick();
+  }
+  const box = $("main section"),
+    x = box.children;
+  put(x[0].lastElementChild, T.path.length - i + " stops left");
+  put(x[0].firstElementChild, arrived ? "At stop" : "Next stop");
+  put(x[1], s);
+  put(
+    x[2].firstElementChild,
+    T.capacity === "Not reported" ? "Capacity not set" : T.capacity,
+  );
+  put(x[2].lastElementChild, arrived ? "Arrived" : "~" + T.eta[i] + " min");
+  x[3].firstElementChild.style.width =
+    (100 * (i + Number(arrived))) / T.path.length + "%";
+  const numbers = x[4].lastElementChild.children;
+  put(
+    numbers[0],
+    count.student + (count.student === 1 ? " student" : " students"),
+  );
+  put(
+    numbers[1],
+    count.teacher + (count.teacher === 1 ? " teacher" : " teachers"),
+  );
+  const [share, list, out] = $("#tools").children;
+  put(share, gpsWatch !== null ? "Stop GPS" : "Share GPS");
+  share.classList.toggle("dark", gpsWatch !== null);
+  bind(share, gps);
+  bind(list, () =>
+    modal(
+      "Stops remaining",
+      T.path
+        .slice(i)
+        .map(
+          (stop) =>
+            `<div class="panel"><b>${esc(stop)}</b><p class="small">${D.counts[stop]?.student || 0} students · ${D.counts[stop]?.teacher || 0} teachers</p></div>`,
+        )
+        .join(""),
+    ),
+  );
+  bind(out, signout);
+  const [cap, skip, emergency] = all("main>div:not(#tools)>button");
+  put(cap, tr("CAPACITY", "இடம்"));
+  put(skip, tr("SKIP STOP", "தவிர்"));
+  put(emergency, tr("EMERGENCY", "அவசரம்"));
+  bind(cap, () =>
+    choices(
+      "Bus capacity",
+      ["Seats available", "Standing only", "Full"],
+      (value) => update("capacity", { value }),
+    ),
+  );
+  skip.disabled = arrived || i === T.path.length - 1;
+  bind(skip, () =>
+    choices(
+      "Skip " + s + "?",
+      ["No requests", "Bus full", "Road blocked"],
+      (reason) => update("skip", { reason }),
+    ),
+  );
+  bind(emergency, report);
+}
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) location.reload();
+});
+function render() {
+  if (
+    (U.role === "driver") !==
+    ["driver", "routes", "live", "end"].includes(page)
+  )
+    return location.replace(url(U.role === "driver" ? "driver" : "home"));
+  if (U.role === "driver") drivers();
+  else rider();
+  ready = true;
+}
+async function boot() {
+  if (page === "login") await login();
+  else if (["gps", "language"].includes(page)) onboarding();
+  else {
+    if (!store.token) return location.replace("/");
+    await update();
+    if (page === "live") {
+      setInterval(tick, 500);
+      if (store.sharing === "on" && T) gps();
+    }
+    setInterval(async () => {
+      try {
+        await update();
+      } catch (e) {
+        $("#offline").hidden = false;
+        console.error(e);
+      }
+    }, 3000);
+    document.addEventListener("pointerdown", unlock, { once: true });
+  }
+  document.body.classList.remove("loading");
+}
+boot().catch((e) => {
+  console.error(e);
+  document.body.classList.remove("loading");
+  root.innerHTML =
+    '<div class="panel stack">Could not load SJCE Ride. ' +
+    esc(e.message) +
+    '<a href="/" class="action">Back to sign in</a></div>';
+});

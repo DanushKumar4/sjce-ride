@@ -1,0 +1,441 @@
+@font-face {
+  font-family: Inter;
+  src: url(assets/inter400.ttf);
+  font-weight: 400;
+}
+@font-face {
+  font-family: Inter;
+  src: url(assets/inter600.ttf);
+  font-weight: 500 800;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(assets/space700.ttf);
+  font-weight: 500 800;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url(assets/plus600.ttf);
+  font-weight: 600;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url(assets/plus700.ttf);
+  font-weight: 700 800;
+}
+@font-face {
+  font-family: Symbols;
+  src: url(assets/icons.ttf);
+}
+.material-symbols-outlined {
+  font-family: Symbols !important;
+  font-weight: 400 !important;
+  font-size: 21px;
+  font-feature-settings: "liga";
+  vertical-align: middle;
+  display: inline-block;
+  white-space: nowrap;
+}
+body > div:first-child {
+  min-height: 100dvh !important;
+}
+body.loading > div:first-child {
+  visibility: hidden;
+}
+body > div:first-child,
+nav {
+  box-shadow: 0 0 50px #123c320a;
+}
+body.loading:after {
+  content: "SJCE Ride";
+  position: fixed;
+  inset: 48% 0 auto;
+  text-align: center;
+  font: 700 22px "Space Grotesk";
+  color: #123c32;
+}
+body {
+  --accent: #123c32;
+  --tint: #ddf5e9;
+}
+body:is(
+  [data-page="driver"],
+  [data-page="live"],
+  [data-page="routes"],
+  [data-page="end"]
+) {
+  --accent: #152240;
+  --tint: #fff1be;
+}
+button,
+a {
+  touch-action: manipulation;
+  cursor: pointer;
+}
+button:disabled,
+.disabled {
+  opacity: 0.55;
+  cursor: default;
+  pointer-events: none;
+}
+input,
+select,
+textarea {
+  min-width: 0;
+}
+header,
+nav {
+  z-index: 25;
+}
+nav {
+  padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
+}
+#toast,
+#offline {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92%, 390px);
+  z-index: 9999;
+  background: var(--accent);
+  color: white;
+  padding: 14px 16px;
+  font-size: 14px;
+  border-radius: 16px;
+  box-shadow: 0 8px 30px #0002;
+}
+#offline {
+  background: #a82e27;
+}
+dialog {
+  margin: auto;
+  border: none;
+  color: var(--accent);
+  background: white;
+  padding: 21px;
+  border-radius: 24px;
+  width: min(92%, 410px);
+  max-height: 88dvh;
+  overflow: auto;
+}
+dialog::backdrop {
+  background: #0a23365c;
+  backdrop-filter: blur(3px);
+}
+dialog h2,
+.panel h2 {
+  font: 700 21px/1.3 "Space Grotesk";
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stack {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.small {
+  font:
+    400 13px/1.5 Inter,
+    sans-serif;
+  color: #526074;
+  overflow-wrap: anywhere;
+}
+.pill,
+.action,
+.panel {
+  border-radius: 16px;
+  border: 1px solid #d4ddd8;
+  padding: 12px;
+  background: white;
+  font:
+    600 14px/1.35 Inter,
+    sans-serif;
+  color: var(--accent);
+}
+.action {
+  width: 100%;
+  min-height: 48px;
+}
+.pill {
+  min-height: 38px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.dark,
+.chosen {
+  background: var(--accent) !important;
+  color: white !important;
+}
+.mint {
+  background: var(--tint);
+}
+.gold {
+  background: #ffca28;
+  color: #152240;
+  border: none;
+}
+.alert {
+  color: #99251c;
+  background: #fff1ed;
+  border-color: #ffc3b6;
+}
+.panel {
+  padding: 16px;
+  border-radius: 20px;
+}
+.field {
+  display: block;
+  border: 1px solid #becbc7;
+  border-radius: 10px;
+  padding: 12px;
+  margin: 4px 0;
+  width: 100%;
+  font-size: 15px;
+  background: #f8f9f6;
+}
+.letter {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 700;
+  border-radius: 50%;
+}
+.mapwrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  isolation: isolate;
+}
+.mapwrap .leaflet-container {
+  height: 100%;
+  width: 100%;
+  background-color: #eaf1ee;
+  background-image:
+    linear-gradient(91deg, transparent 48%, #ffffffd9 48% 52%, transparent 52%),
+    linear-gradient(transparent 48%, #ffffffd9 48% 52%, transparent 52%);
+  background-size: 105px 96px;
+}
+.leaflet-tooltip {
+  font: 600 11px Inter;
+  border: none;
+  border-radius: 12px;
+  padding: 4px 9px;
+}
+.leaflet-tooltip.mine {
+  background: #ffda51;
+  color: #142f26;
+}
+.busicon {
+  background: #ffcc30;
+  color: #18253c;
+  border-radius: 50%;
+  border: 3px solid white;
+  text-align: center;
+  line-height: 29px;
+  box-shadow: 0 3px 12px #09183350;
+}
+.mapwide {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  height: 100dvh !important;
+  border-radius: 0 !important;
+  z-index: 200 !important;
+}
+.waypoint {
+  position: relative;
+  display: flex;
+  gap: 15px;
+  align-items: center;
+  padding: 8px 0;
+  min-height: 60px;
+}
+.waypoint:before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 0;
+  bottom: 0;
+  border-left: 3px dashed #b6c1ca;
+}
+.waypoint > i {
+  z-index: 1;
+  font-style: normal;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: #fff;
+  border: 1px solid #d4ddd8;
+  border-radius: 50%;
+  color: #123c32;
+}
+.waypoint > div {
+  flex: 1;
+  padding: 9px;
+  border-radius: 16px;
+  font-size: 14px;
+}
+.waypoint.past {
+  opacity: 0.64;
+}
+#hold-place-btn {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#hold-place-btn:active {
+  transform: scale(0.98);
+}
+#hold-place-fill {
+  transition: width 0.65s linear !important;
+}
+[data-page="home"] main section:first-of-type > div {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-page="home"] main section:first-of-type > div > div {
+  min-width: 0;
+}
+[data-page="home"] main section:first-of-type > div:last-child {
+  row-gap: 10px;
+}
+[data-page="home"]
+  main
+  section:first-of-type
+  > div:first-child
+  > div:last-child {
+  margin-left: auto;
+}
+[data-page="live"] main {
+  justify-content: start !important;
+  gap: 14px;
+}
+[data-page="live"] body {
+  background: white;
+}
+[data-page="live"] #nav-mic-btn {
+  max-width: 80%;
+  min-width: 0;
+}
+#nav-voice-caption {
+  white-space: normal;
+  line-height: 1.25;
+}
+[data-page="live"] #pickup-toast,
+[data-page="live"] #wait-countdown-card {
+  top: 144px;
+  bottom: auto;
+}
+[data-page="login"] footer {
+  flex-wrap: wrap;
+}
+[data-page="login"] .sample {
+  display: block;
+  margin-top: 12px;
+  color: #245949;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  width: 100%;
+}
+[data-page="routes"] body > section {
+  height: 340px;
+}
+#route-list article {
+  margin: 10px 0;
+}
+@media (max-width: 365px) {
+  [role="tab"] {
+    padding-inline: 2px !important;
+    gap: 2px !important;
+    font-size: 12px !important;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  body > div:first-child {
+    max-width: 100vw;
+  }
+  #pickup-toast {
+    padding: 9px;
+  }
+}
+
+#tiles {
+  position: absolute;
+  bottom: 20px;
+  left: 12px;
+  font-size: 12px;
+  min-height: 32px;
+  padding: 7px 12px;
+  box-shadow: 0 2px 6px #192c4015;
+}
+#toast {
+  pointer-events: none;
+}
+[data-page="end"] main > div:first-child .material-symbols-outlined {
+  font-size: 46px;
+}
+[data-page="live"] #nav-mic-btn {
+  margin-bottom: 9px;
+}
+[data-page="live"] #nav-mic-btn + button {
+  margin-bottom: 9px;
+}
+[data-page="live"] #pickup-toast {
+  padding: 10px 14px;
+  font-size: 14px;
+}
+[data-page="live"] .leaflet-control-attribution {
+  font-size: 10px;
+}
+dialog .stack,
+dialog form,
+#signup,
+#signup * {
+  min-width: 0;
+}
+dialog .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+#signup input[type="email"] {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+#signup button[type="button"] {
+  flex-shrink: 0;
+}
+#signup form input {
+  max-width: 100%;
+}
+#signup input[type="password"] {
+  padding-inline: 9px;
+}
+#signup form button {
+  white-space: normal;
+}
+@media (max-width: 390px) {
+  [data-page="home"] main section:first-of-type > div:last-child {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  [data-page="home"]
+    main
+    section:first-of-type
+    > div:last-child
+    > div:last-child {
+    justify-self: start;
+  }
+  [data-page="live"] #tools {
+    gap: 4px;
+  }
+}

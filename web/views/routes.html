@@ -1,0 +1,101 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SJCE Ride · Routes</title><link rel="stylesheet" href="/assets/leaflet.css"><link rel="stylesheet" href="/views/routes.css"><link rel="stylesheet" href="/app.css"><script defer src="/assets/leaflet.js"></script><script defer src="/app.js"></script></head><body data-page="routes" class="bg-surface text-on-surface font-body antialiased loading">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-surface flex flex-col">
+
+    
+    <section aria-label="Interactive Chennai route map" class="relative h-[490px] bg-surface-container-low overflow-hidden border-b border-outline">
+      
+      <div class="absolute top-3 inset-x-3 z-20 flex items-center justify-between gap-2">
+        <a href="#" aria-label="Back to Driver Home" class="w-11 h-11 rounded-sm bg-surface-container border border-outline text-navy flex items-center justify-center shadow-sm">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_back</span>
+        </a>
+        <div class="px-3.5 py-2 rounded-sm bg-surface-container border border-outline shadow-sm">
+          <span id="map-summary-pill" class="font-headline text-label-md text-navy tabular-nums">Route 04 Selected • 12 Stops</span>
+        </div>
+        <button type="button" aria-label="Re-centre GPS location" class="w-11 h-11 rounded-sm bg-surface-container border border-outline text-navy flex items-center justify-center shadow-sm">
+          <span class="material-symbols-outlined text-title-lg text-route-blue" aria-hidden="true">my_location</span>
+        </button>
+      </div>
+
+      
+      <div class="absolute right-3 top-20 z-20 flex flex-col gap-1.5">
+        <button type="button" aria-label="Zoom in" class="w-10 h-10 rounded-sm bg-surface-container border border-outline text-navy flex items-center justify-center shadow-sm">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+        </button>
+        <button type="button" aria-label="Zoom out" class="w-10 h-10 rounded-sm bg-surface-container border border-outline text-navy flex items-center justify-center shadow-sm">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">remove</span>
+        </button>
+      </div>
+
+      
+      <svg></svg>
+
+      
+      <div class="absolute bottom-3 inset-x-3 z-20 bg-surface-container/95 border border-outline-variant rounded-sm px-3 py-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span class="inline-flex items-center gap-1 font-label text-label-sm text-navy"><span class="w-2.5 h-2.5 rounded-full bg-success"></span>Available</span>
+        <span class="inline-flex items-center gap-1 font-label text-label-sm text-navy"><span class="w-2.5 h-2.5 rounded-full bg-route-blue"></span>Selected</span>
+        <span class="inline-flex items-center gap-1 font-label text-label-sm text-navy"><span class="w-2.5 h-2.5 rounded-full bg-on-surface-variant"></span>Covered</span>
+        <span class="inline-flex items-center gap-1 font-label text-label-sm text-navy"><span class="w-2.5 h-2.5 rounded-full bg-route-orange"></span>Extra Bus</span>
+        <span class="inline-flex items-center gap-1 font-label text-label-sm text-navy"><span class="w-2.5 h-2.5 rounded-full bg-error"></span>Disrupted</span>
+      </div>
+    </section>
+
+    
+    <section aria-label="Select your route" class="flex-1 bg-surface-container rounded-t-xl -mt-2 relative z-30 px-5 pt-4 pb-6 flex flex-col gap-3 shadow-sm">
+      <div class="w-10 h-1 rounded-full bg-outline mx-auto" aria-hidden="true"></div>
+      <div class="flex items-center justify-between">
+        <h1 class="font-headline text-title-lg text-navy">Select Your Route</h1>
+        <span id="combined-eta-badge" class="px-2.5 py-1 rounded-full bg-amber-soft text-on-amber-soft font-label text-label-sm tabular-nums">ETA 8:15 AM</span>
+      </div>
+
+      
+      <article class="p-3.5 rounded-lg border-2 border-route-blue bg-surface flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-headline text-title-md text-navy">ROUTE 04</span>
+            <span class="px-2 py-0.5 rounded-full bg-route-blue text-on-navy font-label text-label-sm">Selected</span>
+          </div>
+          <p class="font-body text-body-sm text-on-surface-muted mt-0.5">Tambaram → College • 7:20 AM • 12 Stops</p>
+        </div>
+        <button type="button" class="min-h-[44px] px-4 rounded-sm bg-navy text-on-navy font-headline text-label-md shrink-0">
+          SELECTED
+        </button>
+      </article>
+
+      
+      <article class="p-3.5 rounded-lg border border-outline bg-surface-container-low flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <span class="font-headline text-title-md text-navy block">ROUTE 07</span>
+          <p class="font-body text-body-sm text-on-surface-muted mt-0.5">Velachery → College • Covered by Bus 12 at 7:20 AM</p>
+        </div>
+        <button type="button" class="min-h-[44px] px-3 rounded-sm bg-surface-container border border-outline text-navy font-headline text-label-sm shrink-0">
+          ADD EXTRA BUS
+        </button>
+      </article>
+
+      
+      <article class="p-3.5 rounded-lg border border-route-orange bg-surface flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-headline text-title-md text-navy">ROUTE 16</span>
+            <span class="px-2 py-0.5 rounded-full bg-amber-soft text-on-amber-soft font-label text-label-sm">Extra Bus Req.</span>
+          </div>
+          <p class="font-body text-body-sm text-on-surface-muted mt-0.5">Medavakkam → College • Additional Bus Required</p>
+        </div>
+        <button type="button" class="min-h-[44px] px-4 rounded-sm bg-primary text-on-primary font-headline text-label-md shrink-0">
+          SELECT
+        </button>
+      </article>
+
+      
+      <button type="button" id="combine-btn" class="min-h-[52px] w-full rounded-md bg-surface-container-low border border-navy text-navy font-headline text-label-lg flex items-center justify-center gap-2">
+        <span>+ ADD ANOTHER ROUTE</span>
+      </button>
+
+      <a href="#" class="min-h-[60px] w-full rounded-lg bg-primary text-on-primary font-headline text-title-lg flex items-center justify-center gap-2 shadow-sm">
+        <span>CONFIRM &amp; START TRIP</span>
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">navigation</span>
+      </a>
+    </section>
+  </div>
+
+  </body></html>

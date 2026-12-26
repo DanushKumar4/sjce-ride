@@ -1,0 +1,137 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SJCE Ride · Home</title><link rel="stylesheet" href="/assets/leaflet.css"><link rel="stylesheet" href="/views/home.css"><link rel="stylesheet" href="/app.css"><script defer src="/assets/leaflet.js"></script><script defer src="/app.js"></script></head><body data-page="home" class="bg-surface text-on-surface font-body antialiased loading">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-surface flex flex-col pb-24">
+
+    
+    <header class="flex items-center justify-between px-page-margin pt-gutter-md pb-gutter-sm bg-surface">
+      <div class="flex items-center gap-gutter-sm">
+        <img src="/assets/1210850.png" alt="Karthik S." class="w-10 h-10 rounded-full object-cover border border-outline">
+        <div class="flex flex-col">
+          <span class="font-body text-body-sm text-on-surface-variant">Good morning,</span>
+          <span class="font-headline text-title-md text-on-surface">Karthik S.</span>
+        </div>
+      </div>
+
+      <button type="button" aria-label="Open notifications, 2 unread" class="relative w-11 h-11 rounded-DEFAULT bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">notifications</span>
+        <span aria-hidden="true" class="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-error ring-2 ring-surface-container"></span>
+      </button>
+    </header>
+
+    
+    <section aria-label="Live bus tracking map" class="relative mx-page-margin h-[340px] rounded-xl overflow-hidden border border-outline bg-surface-container-high">
+      
+      <svg></svg>
+
+      
+      <div class="absolute top-3 left-3 flex items-center gap-gutter-xs px-gutter-sm py-1.5 rounded-full bg-surface-container border border-outline-variant shadow-sm">
+        <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+        <span class="font-label text-label-sm text-on-surface">Live GPS • 4s ago</span>
+      </div>
+
+      
+      <div class="absolute top-3 right-3 flex flex-col gap-gutter-xs">
+        <button type="button" aria-label="Expand map" class="w-10 h-10 rounded-DEFAULT bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface shadow-sm">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">open_in_full</span>
+        </button>
+        <button type="button" aria-label="Recenter on my stop" class="w-10 h-10 rounded-DEFAULT bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface shadow-sm">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">my_location</span>
+        </button>
+      </div>
+    </section>
+
+    
+    <main class="flex-1 px-page-margin pt-gutter-md flex flex-col gap-gutter-md">
+      
+      <div class="w-10 h-1 rounded-full bg-outline mx-auto" aria-hidden="true"></div>
+
+      
+      <section class="bg-surface-container border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-md" style="box-shadow: 0 8px 20px rgba(18, 60, 50, 0.06), inset 0 -3px 0 rgba(18, 60, 50, 0.05);">
+        <div class="flex items-center justify-between gap-gutter-md">
+          
+          <div class="flex items-center gap-gutter-sm">
+            <img src="/assets/847070.png" alt="Bus 07" class="w-14 h-14 rounded-lg object-cover border border-outline-variant shrink-0">
+            <div class="flex flex-col gap-0.5">
+              <h1 class="font-headline text-title-lg text-on-surface">Bus 07</h1>
+              <span class="font-body text-body-md text-on-surface-variant">Morning Route</span>
+            </div>
+          </div>
+
+          
+          <div class="flex flex-col items-end text-right shrink-0">
+            <span class="font-label text-label-sm text-on-surface-variant">Arriving in</span>
+            <span class="font-headline text-display-lg-mobile text-primary tabular-nums">08 min</span>
+            <span class="font-body text-body-sm text-on-surface-variant">2 stops away</span>
+          </div>
+        </div>
+
+        
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">location_on</span>
+            <span class="font-body text-body-sm text-on-surface">Peelamedu</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">schedule</span>
+            <span class="font-body text-body-sm text-on-surface-variant tabular-nums">07:42 AM</span>
+          </div>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary text-on-secondary">
+            <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+            <span class="font-label text-label-sm">On time</span>
+          </div>
+        </div>
+      </section>
+
+      
+      <section class="bg-surface-container border border-outline-variant rounded-lg p-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div class="flex flex-col gap-0.5">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-body-md text-on-surface-variant" aria-hidden="true">lock</span>
+            <span class="font-label text-label-sm text-on-surface-variant">Assigned by college</span>
+          </div>
+          <h2 class="font-headline text-title-md text-on-surface">Peelamedu Bus Stop</h2>
+          <span class="font-body text-body-sm text-on-surface-variant">Route 07 • Morning Pickup</span>
+        </div>
+
+        <button type="button" class="px-gutter-sm py-2 rounded-DEFAULT bg-surface-container-low text-on-surface font-label text-label-sm border border-outline whitespace-nowrap">
+          Request change
+        </button>
+      </section>
+
+      
+      <section class="flex flex-col gap-gutter-xs">
+        <button id="hold-btn" type="button" class="relative overflow-hidden w-full min-h-14 px-gutter-lg rounded-md bg-primary text-on-primary border border-primary font-headline text-label-lg flex items-center justify-center gap-gutter-sm select-none">
+          <span id="hold-progress" aria-hidden="true" class="absolute inset-y-0 left-0 w-0 bg-accent/30 transition-none"></span>
+          <span class="relative z-10 material-symbols-outlined text-title-lg" aria-hidden="true">pan_tool_alt</span>
+          <span id="hold-label" class="relative z-10">Hold My Place</span>
+        </button>
+        <p id="hold-hint" class="font-body text-body-sm text-on-surface-variant text-center">
+          Travelling today? Press and hold to let your driver know you're coming.
+        </p>
+      </section>
+
+      
+      <section id="route-timeline" class="bg-surface-container border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-md" style="box-shadow: 0 8px 20px rgba(18, 60, 50, 0.06), inset 0 -3px 0 rgba(18, 60, 50, 0.05);"></section>
+    </main>
+
+    
+    <nav aria-label="Student navigation" class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-surface-container border-t border-outline-variant px-gutter-md py-2 grid grid-cols-4 z-30">
+      <a href="#home" aria-current="page" class="flex flex-col items-center gap-0.5 py-1 rounded-DEFAULT bg-secondary text-on-secondary">
+        <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: 'FILL' 1;">home</span>
+        <span class="font-headline text-label-sm">Home</span>
+      </a>
+      <a href="#route" class="flex flex-col items-center gap-0.5 py-1 rounded-DEFAULT text-on-surface-variant hover:text-on-surface">
+        <span class="material-symbols-outlined text-title-lg">route</span>
+        <span class="font-label text-label-sm">Route</span>
+      </a>
+      <a href="#reminders" class="flex flex-col items-center gap-0.5 py-1 rounded-DEFAULT text-on-surface-variant hover:text-on-surface">
+        <span class="material-symbols-outlined text-title-lg">alarm</span>
+        <span class="font-label text-label-sm">Reminders</span>
+      </a>
+      <a href="#" class="flex flex-col items-center gap-0.5 py-1 rounded-DEFAULT text-on-surface-variant hover:text-on-surface">
+        <span class="material-symbols-outlined text-title-lg">person</span>
+        <span class="font-label text-label-sm">Profile</span>
+      </a>
+    </nav>
+  </div>
+
+  </body></html>

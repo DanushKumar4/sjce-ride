@@ -1,0 +1,146 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SJCE Ride · Live</title><link rel="stylesheet" href="/assets/leaflet.css"><link rel="stylesheet" href="/views/live.css"><link rel="stylesheet" href="/app.css"><script defer src="/assets/leaflet.js"></script><script defer src="/app.js"></script></head><body data-page="live" class="bg-surface text-on-surface font-body antialiased loading">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-surface flex flex-col">
+
+    
+    <section aria-label="Live navigation map" class="relative h-[470px] bg-surface-container-low overflow-hidden border-b border-outline">
+      
+      <div class="absolute top-3 inset-x-3 z-20 bg-surface-container/95 border border-outline rounded-md px-3 py-2 flex items-center justify-between gap-2 shadow-sm">
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded-sm bg-amber-soft text-on-amber-soft font-headline text-label-md">Bus No. 12</span>
+          <span class="inline-flex items-center gap-1 font-label text-label-sm text-success">
+            <span class="w-2 h-2 rounded-full bg-success"></span>Live GPS
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" aria-label="Replay voice announcement" class="w-10 h-10 rounded-sm bg-surface-container-low border border-outline text-navy flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">volume_up</span>
+          </button>
+          <button type="button" aria-label="Toggle pickup notification" class="relative w-10 h-10 rounded-sm bg-surface-container-low border border-outline text-navy flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications</span>
+            <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
+          </button>
+        </div>
+      </div>
+
+      
+      <div class="absolute top-[72px] inset-x-3 z-20 bg-navy text-on-navy rounded-sm px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-sm">
+        <div class="flex items-center gap-2.5">
+          <span class="material-symbols-outlined text-headline-md text-primary" aria-hidden="true">turn_right</span>
+          <div>
+            <span class="font-headline text-title-md block">Turn right onto OMR</span>
+            <span class="font-body text-body-sm text-primary">350 m • Moderate traffic</span>
+          </div>
+        </div>
+        <a href="#" class="px-2.5 py-1 rounded-sm bg-success text-on-success font-label text-label-sm shrink-0">
+          Arrive
+        </a>
+      </div>
+
+      
+      <svg></svg>
+
+      
+      <div id="pickup-toast" class="absolute top-[144px] inset-x-3 z-20 bg-surface-container border-2 border-primary rounded-lg p-3.5 shadow-md flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-title-md text-route-orange" aria-hidden="true">location_on</span>
+            <span class="font-headline text-label-md text-navy">PICKUP REQUEST</span>
+          </div>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-soft text-on-amber-soft font-label text-label-sm tabular-nums">
+            <span class="material-symbols-outlined text-body-sm" aria-hidden="true">timer</span>
+            Pickup
+          </span>
+        </div>
+        <div>
+          <span class="font-headline text-title-md text-navy block">Medavakkam Junction • 800 metres ahead</span>
+          <span class="font-body text-body-sm text-on-surface-muted tabular-nums">3 Students (Blue) • 1 Teacher (Purple)</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="min-h-[44px] rounded-sm bg-primary text-on-primary font-headline text-label-md">ACCEPT</button>
+          <button type="button" class="min-h-[44px] rounded-sm bg-surface-container-low border border-outline text-navy font-headline text-label-md">CANNOT WAIT</button>
+        </div>
+      </div>
+
+      
+      <div id="wait-countdown-card" hidden="" class="absolute top-[144px] inset-x-3 z-20 bg-surface-container border-2 border-success rounded-lg p-3.5 shadow-md flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <span class="font-headline text-label-md text-success block">WAITING AT MEDAVAKKAM</span>
+            <span class="font-body text-body-sm text-on-surface-muted">4 Passengers Expected</span>
+          </div>
+          <div class="w-12 h-12 rounded-full border-4 border-success flex items-center justify-center font-headline text-label-md text-navy tabular-nums">
+            1:00
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="min-h-[44px] rounded-sm bg-success text-on-success font-headline text-label-sm">PASSENGERS BOARDED</button>
+          <button type="button" class="min-h-[44px] rounded-sm bg-surface-container-low border border-outline text-navy font-headline text-label-sm">CONTINUE TRIP</button>
+        </div>
+      </div>
+
+      
+      <div class="absolute bottom-3 inset-x-3 z-20 flex items-center justify-between gap-2">
+        <button type="button" id="nav-mic-btn" class="min-h-[48px] px-3.5 rounded-full bg-navy text-on-navy border border-navy flex items-center gap-2 shadow-md max-w-[265px]">
+          <span class="material-symbols-outlined text-title-lg text-primary shrink-0" aria-hidden="true">mic</span>
+          <span id="nav-wave" class="inline-flex items-center gap-0.5 h-4 wave-paused shrink-0" aria-hidden="true">
+            <span class="w-0.5 h-3 bg-primary rounded-full wave-bar"></span>
+            <span class="w-0.5 h-4 bg-primary rounded-full wave-bar"></span>
+            <span class="w-0.5 h-2.5 bg-primary rounded-full wave-bar"></span>
+          </span>
+          <span id="nav-voice-caption" class="font-tamil text-body-sm text-on-navy truncate">அடுத்த நிறுத்தம் மேடவாக்கம்.</span>
+        </button>
+
+        <button type="button" aria-label="Re-centre map" class="w-12 h-12 rounded-full bg-surface-container border border-outline text-navy flex items-center justify-center shadow-md shrink-0">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">my_location</span>
+        </button>
+      </div>
+    </section>
+
+    
+    <main class="flex-1 bg-surface-container px-5 pt-4 pb-5 flex flex-col justify-between gap-3">
+      <section aria-label="Next stop details" class="flex flex-col gap-2.5">
+        <div class="flex items-center justify-between">
+          <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">NEXT STOP</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-surface-container-low font-label text-label-sm text-navy tabular-nums">11 Stops Remaining</span>
+        </div>
+
+        <h1 class="font-headline text-headline-md text-navy">Medavakkam Junction</h1>
+
+        <div class="flex items-center justify-between text-body-md text-on-surface-muted tabular-nums">
+          <span>2.4 km away</span>
+          <span class="font-headline text-navy">6 minutes</span>
+        </div>
+
+        
+        <div class="w-full h-2 rounded-full bg-surface-container-low overflow-hidden">
+          <div class="h-full w-2/5 rounded-full bg-primary"></div>
+        </div>
+
+        
+        <div class="p-3 rounded-md bg-surface-container-low flex items-center justify-between">
+          <span class="font-label text-label-sm text-navy uppercase">Waiting Passengers</span>
+          <div class="flex items-center gap-3 font-headline text-label-md tabular-nums">
+            <span class="text-route-blue">3 Students</span>
+            <span class="text-route-purple">1 Teacher</span>
+          </div>
+        </div>
+      </section>
+
+      
+      <div class="grid grid-cols-3 gap-2.5">
+        <button type="button" class="min-h-[60px] px-2 rounded-md bg-surface-container border-2 border-navy text-navy font-headline text-label-md">
+          BUS FULL
+        </button>
+        <button type="button" class="min-h-[60px] px-2 rounded-md bg-surface-container border-2 border-outline text-navy font-headline text-label-md">
+          SKIP STOP
+        </button>
+        <button type="button" class="min-h-[60px] px-2 rounded-md bg-error text-on-error font-headline text-label-md">
+          EMERGENCY
+        </button>
+      </div>
+    </main>
+
+    
+    </div>
+
+  </body></html>

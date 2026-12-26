@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SJCE Ride · End</title><link rel="stylesheet" href="/assets/leaflet.css"><link rel="stylesheet" href="/views/end.css"><link rel="stylesheet" href="/app.css"><script defer src="/assets/leaflet.js"></script><script defer src="/app.js"></script></head><body data-page="end" class="bg-surface text-on-surface font-body antialiased loading">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-surface px-5 py-6 flex flex-col justify-between gap-6">
+
+    
+    <header class="flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <img src="/assets/898418.png" alt="SJCE Ride Logo" class="w-10 h-10 rounded-sm object-cover border border-outline-variant bg-surface-container">
+        <span class="font-headline text-title-md text-navy">SJCE Ride • Bus No. 12</span>
+      </div>
+      <span class="px-3 py-1 rounded-full bg-success-soft text-on-success-soft font-label text-label-sm">Report Ready</span>
+    </header>
+
+    
+    <main class="flex-1 flex flex-col items-center justify-center text-center gap-5">
+      <div class="w-24 h-24 rounded-full bg-success-soft border-4 border-success flex items-center justify-center success-pop">
+        <span class="material-symbols-outlined text-[48px] text-success" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">check_circle</span>
+      </div>
+
+      <div>
+        <span class="px-3 py-1 rounded-full bg-success text-on-success font-headline text-label-md tracking-wider uppercase">TRIP COMPLETED</span>
+        <h1 class="font-headline text-headline-lg text-navy mt-3">You have reached</h1>
+        <p class="font-headline text-title-lg text-on-surface-muted mt-1">St. Joseph's College of Engineering</p>
+      </div>
+
+      <section class="w-full bg-surface-container border border-outline-variant rounded-xl p-5 shadow-sm grid grid-cols-2 gap-4">
+        <div class="flex flex-col items-center">
+          <span class="font-label text-label-sm text-on-surface-variant">Arrival Time</span>
+          <span class="font-headline text-headline-md text-navy mt-1 tabular-nums">8:25 AM</span>
+        </div>
+        <div class="flex flex-col items-center border-l border-outline-variant">
+          <span class="font-label text-label-sm text-on-surface-variant">Stops Covered</span>
+          <span class="font-headline text-headline-md text-navy mt-1 tabular-nums">18</span>
+        </div>
+      </section>
+
+      
+      <button type="button" id="confirm-empty-btn" aria-pressed="false" class="w-full min-h-[60px] px-4 rounded-lg bg-surface-container border-2 border-navy text-navy font-headline text-title-md flex items-center justify-center gap-3 shadow-sm">
+        <span id="empty-check-icon" class="material-symbols-outlined text-headline-md text-navy" aria-hidden="true">check_box_outline_blank</span>
+        <span>CONFIRM BUS IS EMPTY</span>
+      </button>
+    </main>
+
+    
+    <footer class="flex flex-col gap-2">
+      <a id="end-trip-link" href="#" class="min-h-[60px] w-full rounded-lg bg-surface-container-high border border-outline text-on-surface-variant font-headline text-title-lg flex items-center justify-center gap-2 shadow-sm">
+        <span>END TRIP</span>
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+      </a>
+      <p id="check-hint" class="font-body text-body-sm text-on-surface-variant text-center">
+        Please confirm the bus is empty before ending the trip.
+      </p>
+    </footer>
+  </div>
+
+  </body></html>
