@@ -1,0 +1,240 @@
+"""Cross-role office workflows, privileges and upgrade coverage."""
+
+import base64, json, secrets, sqlite3, tempfile, unittest, zlib
+from pathlib import Path
+from unittest.mock import patch
+import admin, ride, server
+from api import index
+
+
+class OfficeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.old = (ride.DB, ride.DEMO)
+        ride.DB = Path(cls.temp.name) / "base.db"
+        ride.DEMO = True
+        ride.init()
+        with ride.database() as c:
+            for token, uid in [
+                ("a", admin.DEMO_ID),
+                ("s", "22CS1048"),
+                ("f", "FAC-402"),
+                ("d", "9000000012"),
+                ("b", "9000000008"),
+            ]:
+                c.execute(
+                    "INSERT INTO sessions VALUES(?,?,?)",
+                    (ride.digest(token), uid, ride.now() + 3600),
+                )
+        cls.base = ride.DB
+
+    @classmethod
+    def tearDownClass(cls):
+        ride.DB, ride.DEMO = cls.old
+        cls.temp.cleanup()
+
+    def setUp(self):
+        ride.DB = Path(self.temp.name) / (self._testMethodName + ".db")
+        with sqlite3.connect(self.base) as src, sqlite3.connect(ride.DB) as dest:
+            src.backup(dest)
+        src.close()
+        dest.close()
+
+    def call(self, token="a", action="admin-state", **params):
+        with ride.database() as c:
+            return ride.operate(c, token, action, {"direction": "college", **params})
+
+    def change(self, rid, rev, op, **p):
+        return self.call("a", "admin-case", id=rid, revision=rev, op=op, **p)
+
+    def test_permissions(self):
+        for role in ("s", "d", "f"):
+            for action in (
+                "admin-state",
+                "admin-account",
+                "admin-case",
+                "admin-announce",
+                "admin-example",
+            ):
+                with self.assertRaises(ride.Problem) as ex:
+                    self.call(role, action)
+                self.assertEqual(ex.exception.status, 403)
+        with self.assertRaises(ride.Problem):
+            self.call("a", "pickup", status="waiting")
+        self.call("a", "admin-example")
+        with ride.database() as c:
+            c.execute("UPDATE administrators SET scope='Support Staff'")
+        state = self.call()
+        self.assertNotIn("trips", state)
+        self.assertNotIn("pending", state)
+        self.assertEqual([r["area"] for r in state["cases"]], ["queries"])
+        with self.assertRaises(ride.Problem):
+            self.change(3, 0, "Resolve", confirmed=True, text="No")
+        with self.assertRaises(ride.Problem):
+            self.call("a", "admin-announce", trip=1, text="No")
+
+    def test_reports_and_notes(self):
+        self.call("s", "report", kind="Safety", details="Handle is loose")
+        self.assertTrue(self.call()["cases"][0]["urgent"])
+        self.change(1, 0, "Internal note", text="Office only")
+        with self.assertRaises(ride.Problem) as ex:
+            self.change(1, 0, "Reply", text="outdated")
+        self.assertEqual(ex.exception.status, 409)
+        self.change(1, 1, "Reply", text="Inspection booked")
+        self.change(1, 2, "Resolve", text="Repaired")
+        student = self.call("s", "state")
+        self.assertEqual(student["reports"][0]["status"], "Resolved")
+        self.assertIn("Inspection booked", str(student["messages"]))
+        self.assertNotIn("Office only", str(student))
+        self.assertNotIn("Inspection booked", str(self.call("f", "state")))
+        self.assertEqual(len(self.call()["cases"][0]["log"]), 3)
+
+    def test_stop_approval(self):
+        self.call("s", "report", kind="Stop change", details="Move to Velachery")
+        assignment = dict(
+            route="07",
+            stop="Velachery",
+            fromRoute="04",
+            fromStop="Perumbakkam",
+            confirmed=True,
+        )
+        self.call("s", "pickup", status="waiting")
+        with self.assertRaises(ride.Problem):
+            self.change(1, 0, "Approve stop", **assignment)
+        self.call("s", "pickup", status="cancelled")
+        self.change(1, 0, "Approve stop", **assignment)
+        self.assertEqual(self.call("s", "state")["user"]["stop"], "Velachery")
+
+    def test_transfer(self):
+        self.call("a", "admin-example")
+        with self.assertRaises(ride.Problem):
+            self.call("a", "admin-example")
+        self.change(3, 0, "Acknowledge")
+        self.change(3, 1, "Dispatch", bus="08", driver="9000000008")
+        with self.assertRaises(ride.Problem):
+            self.call("b", "start", routes=["07"], bus="08")
+        with self.assertRaises(ride.Problem):
+            self.change(3, 2, "Transfer")
+        self.change(3, 2, "Transfer", confirmed=True)
+        self.assertIsNone(self.call("d", "state")["trip"])
+        self.assertEqual(self.call("b", "state")["counts"]["Perumbakkam"]["student"], 1)
+        self.assertEqual(self.call("s", "state")["trip"]["bus"], "08")
+        with self.assertRaises(ride.Problem):
+            self.change(3, 3, "Resolve", text="Safe")
+        self.change(3, 3, "Resolve", confirmed=True, text="Safe")
+        self.assertEqual(self.call()["cases"][0]["bus"], "12")
+
+    def test_fleet_and_notification(self):
+        self.call("d", "start", bus="12", routes=["04"])
+        self.call(
+            "d",
+            "gps",
+            trip=1,
+            idx=0,
+            lat=12.95,
+            lon=80.18,
+            accuracy=10,
+            timestamp=ride.now(),
+        )
+        self.call("f", "pickup", status="waiting")
+        self.call("d", "report", kind="Delay", minutes=14, details="Traffic")
+        state = self.call()
+        self.assertTrue(state["trips"][0]["fresh"])
+        self.assertEqual(state["holds"][0]["role"], "teacher")
+        self.assertEqual(state["cases"][0]["minutes"], 14)
+        self.assertEqual(state["trends"][0]["total"], 1)
+        self.change(1, 0, "Notify riders", text="Route update")
+        self.assertIn("Route update", str(self.call("f", "state")["messages"]))
+        with patch("ride.now", return_value=ride.now() + 55):
+            self.assertFalse(self.call()["trips"][0]["fresh"])
+
+    def test_approvals(self):
+        with ride.database() as c:
+            c.execute(
+                "INSERT INTO users(id,role,name,hash,active) VALUES('F02','teacher','Test','unused',0)"
+            )
+        with self.assertRaises(ride.Problem):
+            self.call(
+                "a",
+                "admin-account",
+                op="Approve",
+                uid="F02",
+                route="04",
+                stop="missing",
+            )
+        self.assertEqual(len(self.call()["pending"]), 1)
+        self.call(
+            "a",
+            "admin-account",
+            op="Approve",
+            uid="F02",
+            route="04",
+            stop="Perumbakkam",
+        )
+        self.assertFalse(self.call()["pending"])
+        with self.assertRaises(ride.Problem):
+            self.call("a", "admin-account", op="Reject", uid="F02")
+
+    def test_admin_login(self):
+        args = dict(
+            id=admin.DEMO_ID,
+            email="transport.admin@example.test",
+            role="admin",
+            scope="Super Administrator",
+            password="RideDemo!26",
+        )
+        with self.assertRaises(ride.Problem):
+            server.auth("login", {**args, "scope": "Support Staff"})
+        with self.assertRaises(ride.Problem):
+            server.auth("register", args)
+        secret = base64.b32encode(secrets.token_bytes(20)).decode()
+        with ride.database() as c:
+            c.execute("UPDATE administrators SET secret=?", (secret,))
+        with self.assertRaises(ride.Problem):
+            server.auth("login", args)
+        args["code"] = admin.totp(secret, ride.now() // 30)
+        self.assertTrue(server.auth("login", args)["token"])
+        with self.assertRaises(ride.Problem):
+            server.auth("login", args)
+        with patch("ride.DEMO", False):
+            self.assertFalse(self.call()["canSample"])
+
+    def test_old_hosted_workspace(self):
+        # Recreate an old SQLite snapshot with a live trip.
+        self.call("d", "start", bus="12", routes=["04"])
+        db = sqlite3.connect(":memory:")
+        with sqlite3.connect(ride.DB) as src:
+            src.backup(db)
+        src.close()
+        db.executescript(
+            "DROP TABLE administrators; DROP TABLE office_log; DROP TABLE case_state; DELETE FROM users WHERE role='admin'; DELETE FROM sessions WHERE uid='ADM-SJCE-014';"
+        )
+        # In-memory snapshots use the rollback journal mode.
+        raw = bytearray(db.serialize())
+        raw[18:20] = bytes([1, 1])
+        db.close()
+        files = [zlib.compress(raw)]
+
+        def storage(path, body=None, etag=None):
+            if body:
+                files[0] = body
+            return files[0], "v1"
+
+        env = {"HTTP_X_RIDE_SPACE": "f" * 48, "REMOTE_ADDR": "admin-test"}
+        params = dict(
+            id=admin.DEMO_ID,
+            email="transport.admin@example.test",
+            role="admin",
+            scope="Super Administrator",
+            password="RideDemo!26",
+        )
+        with patch.object(index, "stored_request", storage):
+            token = index.run("login", params, env)["token"]
+            env["HTTP_AUTHORIZATION"] = "Bearer " + token
+            self.assertEqual(index.run("admin-state", {}, env)["trips"][0]["bus"], "12")
+            index.run("admin-announce", {"trip": 1, "text": "Testing"}, env)
+            env["HTTP_AUTHORIZATION"] = "Bearer s"
+            self.assertIn(
+                "Testing", json.dumps(index.run("state", {}, env)["messages"])
+            )

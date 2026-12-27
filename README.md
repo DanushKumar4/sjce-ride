@@ -1,6 +1,6 @@
-# SJCE Ride | Student, teacher and driver
+# SJCE Ride | Student, teacher, driver and admin
 
-A locally runnable integration of your Stitch export and a Python + SQLite backend. No admin portal is included. The frontend, JS, images, compiled CSS, fonts and map library are bundled. The default route diagram works offline. No Node tooling, database installation, API key or pip install is needed for the local app.
+Four portals share one Python and SQLite backend. The transport office screens follow the supplied Stitch designs. The frontend, JS, images, compiled CSS, fonts and map library are bundled. The default route diagram works offline. No Node tooling, database installation, API key or pip install is needed for the local app.
 
 ## [Open the SJCE Ride demo](https://sjce-ride.vercel.app/)
 
@@ -12,6 +12,25 @@ Choose **Driver → Use sample driver account**. The bottom bar has two buttons.
 For a shared test, open the link in separate tabs in one browser and select different sample roles. To join from another device, the driver can use **Profile → Copy demo invite**. Treat the invite as private. Anyone with it can use the sample accounts and see any GPS location you share. Use sample information only. This demo does not contact the transport office.
 
 The Vercel function in `api/index.py` uses an isolated, compressed SQLite snapshot per demo group in a private Vercel Blob store. Writes use conditional updates and request a one-day expiry. The server reads the current snapshot directly for each request. This is temporary demo storage. For local use, the app still runs on SQLite with no cloud credentials. The hosted preview disables account registration. To deploy this build in another Vercel project, connect a private Blob store with `BLOB_READ_WRITE_TOKEN`, use the repository root and the included `vercel.json`, and leave demo mode enabled. Never put the token in browser code.
+
+## [Open Transport Administration](https://sjce-ride.vercel.app/admin)
+
+Choose **Use sample admin account**. In a fresh demo, **Load example trip** creates an active trip, two pickup requests, one support ticket, a reported delay and a tyre puncture. This is an optional one-time action in an empty demo. It leaves GPS unshared. Open the rider and driver portals in separate tabs in the same browser to see updates. A new demo starts with a separate workspace.
+
+- **Dashboard** shows active buses, GPS availability, pickups by route and stop, open tickets, incidents and pending applications. Counts come from this workspace. Assigned riders and hold confirmations cannot establish total bus occupancy.
+- **Live Fleet Tracking** plots driver GPS updates up to 45 seconds old. Search the trip list, inspect a route and post announcements to that trip's driver and assigned riders.
+- **Queries & Complaints** handles safety reviews, private responses, staff notes and resolutions. Only super administrators can approve a stop change. Both routes must be idle and the rider must have no outstanding pickup for today.
+- **Emergency Center** records acknowledgement, assistance, a replacement reservation and a confirmed handover. A dispatch sends an in-app request. Staff must coordinate the physical handover before confirming the change of bus and driver. Closing the incident requires a passenger safety confirmation. This app does not contact emergency services.
+- **Delayed Buses** shows reported delays, optional duration in minutes, route history and rider updates. Timings are reported estimates. The app does not infer lateness from missing GPS fixes.
+
+The admin portal refreshes every five seconds while visible, pausing during edits. The public demo uses a sample super administrator with no second factor. Real administrators are provisioned from the college server with an assigned scope, official email, password and time-based authenticator code.
+
+| Office role | Access |
+| --- | --- |
+| Super Administrator | All sections, driver and teacher approvals, and stop changes |
+| Transport Manager | Fleet, delays, emergencies and support |
+| Emergency Coordinator | Fleet, delays and emergencies |
+| Support Staff | Queries and complaints |
 
 ## Start locally
 
@@ -46,7 +65,7 @@ All local sample accounts use `RideDemo!26`. Use fictional information only in t
 
 - Sign-in checks credentials and role on the server. Passwords use salted scrypt. Sessions expire after 12 hours and logout revokes the token. No passwords are persisted in the browser by the app.
 - There was no dedicated teacher dashboard in the export. Faculty use the same rider screens with their own record, assigned stop, reminder rules, requests and inbox. Their requests appear separately in driver totals. The driver theme and rider theme follow the uploaded screens.
-- Registration for teachers and drivers verifies an email code then requires local approval. A student account comes from a provisioned record. The sample roster replaces the ERP for local testing. Password resets, support ticket review and approvals are local operator commands, without a separate web portal.
+- Registration for teachers and drivers verifies an email code then requires local approval. A student account comes from a provisioned record. The sample roster replaces the ERP for local testing. Use the admin portal for application approvals and ticket review. Password resets remain local operator commands.
 - Requests are unique per person, date and direction. Request order at a stop is chronological. A hold requests a pickup, with no guaranteed seat or automatic priority for faculty. Bus capacity is reported by the driver. Full buses refuse new holds.
 - A driver claims one or two available route slots atomically. The ordered itinerary comes from the configured routes. Duplicate shared checkpoints are collapsed. A second driver cannot claim a taken slot or the same active bus. The rider sees a single journey. Review the combined order before starting.
 - Pickups, boardings, skipped stops, reports, notifications, capacity changes, arrival and completion events persist across server restarts. There is no simulated transport office chat or false replacement confirmation.
@@ -57,7 +76,7 @@ All local sample accounts use `RideDemo!26`. Use fictional information only in t
 - Locations become stale after 45 seconds. Fixes with reported accuracy within 50 m can trigger the next arrival inside 85 m. After a GPS arrival, moving more than 180 m away with no remaining hold can advance the stop. These are test parameters, to be calibrated on site. Only a device test with your vehicles can validate them.
 - Coordinates and schedules in **network.json** are illustrative. The driver mockup showed Chennai and the student mockup showed Coimbatore. Both now use the Chennai example. Times use Indian Standard Time. ETA is a rough distance-based estimate at about 20 km/h, without live traffic. Lines between stops are a diagram and do not provide driving directions.
 - The **Street map** switch uses online OpenStreetMap tiles with attribution. This sends tile requests to the map provider. Route-only mode uses a local background. Use an appropriate tile service for a fleet rollout.
-- Default reminders use two stops and five minutes. Enable alerts, pick weekdays and test the sound while the page is open. Audio, Tamil voice support and vibration depend on the browser and device. Active pages poll the backend every three seconds. Mobile background GPS, closed-app notifications and wake-up alarms require separate platform integration. No native app, SMS service or push credentials are bundled.
+- Default reminders use two stops and five minutes. Enable alerts, pick weekdays and test the sound while the page is open. Audio, Tamil voice support and vibration depend on the browser and device. Rider and driver pages poll the backend every three seconds. Mobile background GPS, closed-app notifications and wake-up alarms require separate platform integration. No native app, SMS service or push credentials are bundled.
 
 ## Configure an isolated pilot
 
@@ -93,6 +112,12 @@ Without SMTP, local sample verification codes appear only in the server terminal
 
 Run with the database configuration above. Verify each applicant's identity with the college before approval.
 
+To provision an administrator on the private installation, set `RIDE_DEMO=0`, `RIDE_DB` and `RIDE_DOMAIN`. Use an email matching the configured domain. Run the following command on the database host with the correct values, then enrol the printed setup key in the administrator’s authenticator over a private channel. Keep the key and database private. The public Vercel sandbox is separate from this installation.
+
+```text
+python manage.py add-admin ADM-001 "Office Manager" office@example.edu "Super Administrator"
+```
+
 ```text
 python manage.py pending
 python manage.py approve FAC-777 --route 04 --stop "Perumbakkam"
@@ -106,6 +131,7 @@ For a private multi-device trial, a WSGI entry point is provided in **wsgi.py**.
 
 ## Files and verification
 
+- **admin.py** handles role permissions, fleet snapshots, reports and approvals. **web/views/admin.html**, **web/admin.css** and **web/admin.js** provide the six Stitch-based office screens. The authenticated operations are `admin-state`, `admin-case`, `admin-account` and `admin-announce`. Only an empty demo allows `admin-example`.
 - **server.py** serves the UI and same-origin JSON API. **ride.py** handles trip and pickup rules. **schema.sql** initializes SQLite.
 - **web/views/** contains the adapted Stitch pages and compiled per-screen CSS. **web/app.js** binds data, forms, gestures, maps and alerts. **web/assets/** contains the supplied artwork, local fonts, Leaflet and licenses.
 - All API operations use POST JSON at `/api/<action>`. Login returns a bearer token. Pass `Authorization: Bearer <token>` for authenticated actions. Available actions include config, login, otp, register, state, start, gps, pickup, prefs, read, capacity, arrive, depart, skip, report, end and logout. Driver stop actions require the trip ID and index from the current state to reject stale actions.

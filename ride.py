@@ -85,7 +85,14 @@ def init():
                     "INSERT INTO users(id,role,name,route,stop,buses,hash) VALUES(?,?,?,?,?,?,?)",
                     (uid, role, name, route, stop, buses, password("RideDemo!26")),
                 )
+        import admin
+
+        admin.seed(c)
         if not DEMO:
+            require(
+                not one(c, "SELECT uid FROM administrators WHERE secret IS NULL"),
+                "Use a separate database for real accounts.",
+            )
             for row in c.execute(
                 "SELECT hash FROM users WHERE id IN ('22CS1048','22CS1049','FAC-402','9000000012','9000000008')"
             ):
@@ -245,6 +252,16 @@ def start(c, u, p):
         bus in u["buses"].split(",") and bus in BUSES, "Choose an authorised bus.", 403
     )
     direction = p["direction"]
+    require(
+        not one(
+            c,
+            "SELECT report FROM case_state WHERE status='Dispatched' AND (backup=? OR replacement=?)",
+            u["id"],
+            bus,
+        ),
+        "Reserved for a replacement trip. Contact transport.",
+        409,
+    )
     day = DAY(now())
     # Insert additional route prefixes before their first common stop.
     path = ROUTES[routes[0]][:]
@@ -622,7 +639,7 @@ def snapshot(c, u, direction):
     data["reports"] = [
         dict(r)
         for r in c.execute(
-            "SELECT id,created,kind,details,delivery FROM reports WHERE uid=? ORDER BY id DESC LIMIT 12",
+            "SELECT r.id,r.created,r.kind,r.details,r.delivery,COALESCE(s.status,'New') status FROM reports r LEFT JOIN case_state s ON s.report=r.id WHERE r.uid=? ORDER BY r.id DESC LIMIT 12",
             (u["id"],),
         )
     ]
@@ -644,14 +661,19 @@ def operate(c, token, action, p):
         now(),
     )
     require(u, "Sign in to continue.", 401)
+    if action == "logout":
+        c.execute("DELETE FROM sessions WHERE token=?", (digest(token),))
+        return {}
+    if u["role"] == "admin":
+        import admin
+
+        return admin.operate(c, u, action, p)
+    require(not action.startswith("admin-"), "Office access required.", 403)
 
     direction = p.get("direction", "college")
     require(direction in SLOTS, "Choose a direction.")
     t = get_trip(c, u, direction)
     expire(c, t)
-    if action == "logout":
-        c.execute("DELETE FROM sessions WHERE token=?", (digest(token),))
-        return {}
     if action == "read":
         c.execute(
             "UPDATE messages SET seen=1 WHERE uid=? AND id<=?",
@@ -688,12 +710,26 @@ def operate(c, token, action, p):
                 t["lon"] if fresh else None,
             ),
         ).lastrowid
+        minutes = p.get("minutes") if kind == "Delay" else None
+        require(
+            minutes is None or (type(minutes) == int and 1 <= minutes <= 720),
+            "Enter a valid delay.",
+        )
+        c.execute(
+            "INSERT INTO case_state(report,bus,minutes) VALUES(?,?,?)",
+            (rid, t and t["bus"], minutes),
+        )
         if t and u["role"] == "driver":
             for a in audience(c, t):
                 note(
                     c,
                     a["id"],
-                    f"Bus {t['bus']} • {kind} reported. Trip timing may change.",
+                    f"Bus {t['bus']} • {kind} reported. "
+                    + (
+                        f"Estimated delay {minutes} min."
+                        if minutes
+                        else "Trip timing may change."
+                    ),
                     "incident",
                 )
         return {"id": rid}

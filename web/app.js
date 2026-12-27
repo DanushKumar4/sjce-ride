@@ -151,7 +151,8 @@ async function login() {
     });
   };
   const footer = $("footer");
-  footer.innerHTML = `<span class="small">${config.demo ? (config.hosted ? "Demo · Sample accounts only" : "Local preview · Sample transport records") : "SJCE Ride · Transport services"}</span><a class="pill" href="${url("language")}">Language</a>`;
+  footer.style.flexWrap = "wrap";
+  footer.innerHTML = `<a class="pill" href="/admin">Admin</a><span class="small">${config.demo ? (config.hosted ? "Demo · Sample accounts only" : "Local preview · Sample transport records") : "SJCE Ride · Transport services"}</span><a class="pill" href="${url("language")}">Language</a>`;
   roles.forEach((r, i) => {
     bind($("#tab-" + r), () => select(i));
     const panel = $("#panel-" + r),
@@ -208,7 +209,7 @@ async function login() {
   if (config.hosted) {
     put(
       $("header p"),
-      "Choose a role and use a sample account. Use the same browser for all three tabs. Avoid entering personal information.",
+      "Choose a role and use a sample account. Use the same browser for all four tabs. Avoid entering personal information.",
     );
     $("footer").insertAdjacentHTML(
       "beforeend",
@@ -413,14 +414,21 @@ function report() {
     : ["Stop change", "Pickup issue", "Safety", "Other"];
   modal(
     driver ? "Emergency & delay" : "Contact transport",
-    `<form class="stack"><select class="field" aria-label="Category">${options.map((s) => "<option>" + s + "</option>").join("")}</select><textarea required maxlength="1200" rows="4" class="field" aria-label="Details" placeholder="Describe the issue or requested stop"></textarea>
+    `<form class="stack"><select class="field" aria-label="Category">${options.map((s) => "<option>" + s + "</option>").join("")}</select>${driver ? '<label hidden id="delay-time">Estimated delay in minutes (optional)<input type="number" min="1" max="720" class="field" placeholder="Minutes"></label>' : ""}<textarea required maxlength="1200" rows="4" class="field" aria-label="Details" placeholder="Describe the issue or requested stop"></textarea>
  <p class="small">Saved in the transport database. ${driver ? "This also alerts riders on your active trip. " : ""}For urgent help, contact emergency services directly.</p><button type="submit" class="action dark">Submit report</button></form>${D.office ? '<a class="action" href="tel:' + esc(D.office) + '">Call transport office</a>' : ""}`,
   );
+  if (driver)
+    $("select", dlg).onchange = (e) => {
+      const show = e.target.value === "Delay";
+      $("#delay-time").hidden = !show;
+      $("#delay-time input").disabled = !show;
+    };
   $("form", dlg).onsubmit = (e) => {
     e.preventDefault();
     guard(async () => {
       $("button[type=submit]", dlg).disabled = true;
       const r = await api("report", {
+        minutes: Number($("#delay-time input")?.value) || null,
         kind: $("select", dlg).value,
         details: $("textarea", dlg).value,
       });
@@ -921,7 +929,7 @@ function rider() {
    <details class="panel"><summary>Can I change my stop?</summary><p class="small">Send the office a request. Your current stop stays assigned until the college changes it.</p></details>
    <details class="panel"><summary>How do reminders work?</summary><p class="small">Select thresholds in Reminders, test the sound and keep this tab open.</p></details>
    <details class="panel"><summary>Is a seat reserved?</summary><p class="small">A hold tells your driver where to wait. It does not reserve a seat.</p></details></div>
-   <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)}<div class="small">${esc(r.details)}</div>${esc(r.delivery)}</div>`).join("") || "No reports yet."}`;
+   <h2 class="font-headline">My reports</h2>${D.reports.map((r) => `<div class="panel stack">#${r.id} · ${esc(r.kind)} · ${esc(r.status)}<div class="small">${esc(r.details)}</div>${esc(r.delivery)}</div>`).join("") || "No reports yet."}`;
     bind($("main button"), report);
   }
 }
@@ -1509,7 +1517,9 @@ async function boot() {
       } catch (e) {
         $("#offline").hidden = false;
         console.error(e);
-      } finally { polling = false; }
+      } finally {
+        polling = false;
+      }
     }, 3000);
     document.addEventListener("pointerdown", unlock, { once: true });
   }

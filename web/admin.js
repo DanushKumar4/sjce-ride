@@ -1,0 +1,990 @@
+"use strict";
+const $ = (s) => document.querySelector(s),
+  el = (id) => document.getElementById(id),
+  dlg = $("dialog"),
+  form = el("credentials"),
+  store = sessionStorage;
+const esc = (x) =>
+  String(x ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const icon = (x) => `<i aria-hidden="true">${x}</i>`,
+  tag = (x, color = "gray") => `<span class="tag ${color}">${esc(x)}</span>`;
+const btn = (op, label, cls = "", key = "") =>
+  `<button type="button" data-act="${op}" data-key="${esc(key)}" class="${cls}">${esc(label)}</button>`;
+const empty = (label, i = "inbox") =>
+  `<div class="empty">${icon(i)}${esc(label)}</div>`;
+const option = (value, label, selected) =>
+  `<option value="${esc(value)}" ${value === selected ? "selected" : ""}>${esc(label)}</option>`;
+const clock = (t) =>
+  new Date(t * 1000).toLocaleTimeString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+const date = (t) =>
+  new Date(t * 1000).toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+const at = (t) => date(t) + " · " + clock(t);
+const pages = {
+  dashboard: ["dashboard", "Dashboard", "Transport Overview"],
+  fleet: ["map", "Live Fleet Tracking", "Live Fleet Tracking"],
+  queries: ["support_agent", "Queries & Complaints", "Queries & Complaints"],
+  emergency: ["emergency", "Emergency Center", "Emergency Command Center"],
+  delays: ["schedule", "Delayed Buses", "Delay Monitoring"],
+};
+const scopes = [
+  "Super Administrator",
+  "Transport Manager",
+  "Emergency Coordinator",
+  "Support Staff",
+];
+let data,
+  config,
+  area,
+  selected,
+  filters = {},
+  map,
+  mapKey,
+  focusBus,
+  polling = false,
+  writing = false,
+  serial = 0,
+  notice;
+const space = () => {
+  if (!localStorage.rideSpace)
+    localStorage.rideSpace = Array.from(
+      crypto.getRandomValues(new Uint8Array(24)),
+      (v) => v.toString(16).padStart(2, "0"),
+    ).join("");
+  return store.adminSpace || localStorage.rideSpace;
+};
+function toast(text) {
+  el("toast").textContent = text;
+  el("toast").hidden = false;
+  clearTimeout(notice);
+  notice = setTimeout(() => (el("toast").hidden = true), 4200);
+}
+function reset() {
+  delete store.adminToken;
+  delete store.adminSpace;
+  serial++;
+  data = null;
+  if (dlg.open) dlg.close();
+  if (map) map.remove();
+  map = null;
+  mapKey = null;
+  el("view").replaceChildren();
+  el("workspace").hidden = true;
+  el("login").hidden = false;
+  form.reset();
+}
+async function api(action, body = {}) {
+  const res = await fetch("/api/" + action, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Ride-Space": space(),
+      Authorization: "Bearer " + (store.adminToken || ""),
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(26000),
+  });
+  const result = await res.json();
+  if (!res.ok) {
+    if (res.status === 401 && action !== "login") reset();
+    throw Error(result.error || "Request failed.");
+  }
+  return result;
+}
+el("scopes").innerHTML = scopes
+  .map(
+    (x, i) =>
+      `<label><input type="radio" name="scope" value="${x}" ${i ? "" : "checked"}><span>${x}</span></label>`,
+  )
+  .join("");
+el("eye").onclick = () => {
+  const field = form.elements.password;
+  const show = field.type === "password";
+  field.type = show ? "text" : "password";
+  el("eye").innerHTML = icon(show ? "visibility_off" : "visibility");
+  el("eye").ariaLabel = show ? "Hide password" : "Show password";
+};
+el("sample").onclick = () => {
+  Object.entries({
+    id: "ADM-SJCE-014",
+    email: "transport.admin@example.test",
+    password: "RideDemo!26",
+    scope: scopes[0],
+  }).forEach(([k, v]) => (form.elements[k].value = v));
+  form.requestSubmit();
+};
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  if (writing) return;
+  writing = true;
+  el("login-error").textContent = "";
+  const submit = $('#credentials [type="submit"]');
+  submit.disabled = el("sample").disabled = true;
+  submit.textContent = "Signing in…";
+  try {
+    const params = Object.fromEntries(new FormData(form));
+    const session = await api("login", { role: "admin", ...params });
+    store.adminToken = session.token;
+    store.adminSpace = space();
+    form.reset();
+    await refresh(true);
+  } catch (e) {
+    el("login-error").textContent = e.message;
+  } finally {
+    writing = false;
+    submit.disabled = el("sample").disabled = false;
+    submit.innerHTML = "Sign in to Transport Overview " + icon("arrow_forward");
+  }
+};
+function online(ok) {
+  el("sync").className = ok ? "tag green" : "tag red error";
+  el("sync").textContent = ok
+    ? (config.demo ? "Demo · " : "") + "Updated " + clock(data.now)
+    : "Offline · Last update only";
+}
+async function refresh(force = false) {
+  if (
+    !store.adminToken ||
+    (!force && (document.hidden || writing || polling || dlg.open))
+  )
+    return;
+  const n = ++serial;
+  polling = true;
+  try {
+    const result = await api("admin-state");
+    if (n !== serial) return;
+    const old = data;
+    data = result;
+    online(true);
+    if (!old) {
+      el("login").hidden = true;
+      el("workspace").hidden = false;
+      navigate();
+    } else {
+      if (
+        data.cases.some(
+          (r) =>
+            r.area === "emergency" && !old.cases.some((x) => x.id === r.id),
+        )
+      )
+        toast("New emergency report received");
+      if (
+        force ||
+        JSON.stringify({ ...data, now: 0 }) !==
+          JSON.stringify({ ...old, now: 0 })
+      )
+        render();
+    }
+  } catch (e) {
+    if (data) online(false);
+    if (force) throw e;
+  } finally {
+    polling = false;
+  }
+}
+async function save(endpoint, body) {
+  if (writing) return;
+  writing = true;
+  serial++;
+  const submit = $('dialog [type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    data = await api(endpoint, body);
+    online(true);
+    if (dlg.open) dlg.close();
+    render();
+    toast("Update saved");
+  } catch (e) {
+    if (dlg.open) el("error").textContent = e.message;
+    else toast(e.message);
+  } finally {
+    writing = false;
+    if (submit) submit.disabled = false;
+  }
+}
+const all = (a) => data.cases.filter((x) => x.area === a);
+const openCases = (a) => all(a).filter((x) => x.status !== "Resolved");
+const tripOf = (r) => data.trips?.find((t) => t.id === r.trip);
+const caseOf = (id) => data.cases.find((r) => r.id === Number(id));
+const busOf = (r) =>
+  r.bus ? "Bus " + r.bus : r.route ? "Route " + r.route : "Off trip";
+const delayOf = (t) => openCases("delays").find((r) => r.trip === t.id);
+const urgentOf = (t) =>
+  openCases("emergency").find(
+    (r) => r.trip === t.id && r.status !== "Transferred",
+  );
+const status = (t) =>
+  urgentOf(t)
+    ? "Emergency"
+    : delayOf(t)
+      ? "Delayed"
+      : t.phase === "waiting"
+        ? "Waiting"
+        : t.phase === "complete"
+          ? "Complete"
+          : "In service";
+const colors = {
+  Emergency: "coral",
+  Delayed: "yellow",
+  Waiting: "blue",
+  "In service": "green",
+  Complete: "gray",
+};
+const metric = (label, value, color, i) =>
+  `<div class="card metric">${i ? `<i class="square ${color}">${i}</i>` : ""}<div><small>${label}</small><div class="num">${esc(value)}</div></div></div>`;
+const links = (a, id = "") => "#" + a + (id ? "/" + id : "");
+function navigate() {
+  if (!data) return;
+  const [page, key] = location.hash.slice(1).split("/");
+  area =
+    data.access.includes(page) && Object.hasOwn(pages, page)
+      ? page
+      : "dashboard";
+  selected = Number(key);
+  filters = {};
+  focusBus = null;
+  mapKey = null;
+  document.body.classList.remove("open");
+  if (dlg.open) dlg.close();
+  render();
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", navigate);
+function render() {
+  if (!data) return;
+  const { user, access } = data;
+  $("nav").innerHTML = Object.entries(pages)
+    .filter(([a]) => a === "dashboard" || access.includes(a))
+    .map(([a, [ic, label]]) => {
+      const n = openCases(a).length;
+      return `<a href="#${a}" data-page="${a}" class="${area === a ? "on" : ""}">${icon(ic)}${label}${n ? tag(n, a === "emergency" ? "coral" : "yellow") : ""}</a>`;
+    })
+    .join("");
+  el("identity").innerHTML =
+    `<span class="avatar lavender">${esc(user.name.slice(0, 1))}</span><div>${esc(user.name)}<small>${esc(user.scope)}</small></div>`;
+  el("dot").hidden =
+    !data.cases.some((r) => r.status === "New") && !data.pending?.length;
+  el("heading").innerHTML =
+    `<h2>${area === "dashboard" ? "Welcome, " + esc(user.name) : pages[area][2]}</h2><p>${date(data.now)} · ${config.demo ? "Sample workspace" : "SJCE Ride"} · IST</p>`;
+  document.title = pages[area][2] + " · SJCE Ride";
+  const current = document.activeElement,
+    filter = current.dataset.filter,
+    position = current.selectionStart;
+  const oldMap = el("map");
+  const scroll = [...document.querySelectorAll(".scroll")].map((n) => [
+    n.scrollLeft,
+    n.scrollTop,
+  ]);
+  el("view").innerHTML = { dashboard, fleet, queries, delays, emergency }[
+    area
+  ]();
+  document.querySelectorAll(".scroll").forEach((n, i) => {
+    if (scroll[i]) n.scrollTo(...scroll[i]);
+  });
+  if (filter) {
+    const f = $(`[data-filter="${filter}"]`);
+    f?.focus({ preventScroll: true });
+    if (position != null) f?.setSelectionRange(position, position);
+  }
+  if (el("map")) draw(oldMap);
+  else if (map) {
+    map.remove();
+    map = null;
+  }
+}
+const holds = (set, status) =>
+  set
+    .filter((r) => !status || r.status === status)
+    .reduce((s, r) => s + r.total, 0);
+const chart = (items, suffix = "") => {
+  const max = Math.max(...items.map((i) => i[1]), 1);
+  return items.length
+    ? `<div class="chart">${items.map(([name, n], i) => `<div>${n}${suffix}<b class="${["green", "blue", "coral", "lavender", "yellow"][i % 5]}" style="height:${(100 * n) / max + 3}px"></b><small>${esc(name)}</small></div>`).join("")}</div>`
+    : empty("No records for this period", "bar_chart");
+};
+const card = (title, html, other = "") =>
+  `<section class="card"><div class="row"><h2>${title}</h2>${other}</div>${html}</section>`;
+const table = (labels, rows) =>
+  rows.length
+    ? `<div class="scroll"><table><thead><tr>${labels.map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`
+    : empty("No matching records");
+const facts = (items) =>
+  `<dl>${items.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
+function dashboard() {
+  if (!data.access.includes("fleet")) return queries();
+  const emergencies = openCases("emergency"),
+    delayed = openCases("delays"),
+    queriesOpen = openCases("queries"),
+    first = emergencies[0],
+    t = data.trips;
+  const { pending, activity } = data;
+  const banner = first
+    ? `<div class="row banner red"><div class="line grow"><i class="square coral">emergency</i><div class="grow">${tag("Emergency · " + busOf(first), "coral")} ${clock(first.created)}<h3>${esc(first.kind)} · ${esc(first.details.slice(0, 105))}</h3></div></div>${first.status === "New" ? btn("Acknowledge", "Acknowledge", "white", first.id) : ""}${btn("case", "Open incident", "dark", first.id)}</div>`
+    : "";
+  const incidents = `<div class="stack tight">${emergencies.slice(0, 3).map(caseLink).join("") || empty("No active emergencies", "health_and_safety")}<div class="row"><h3>Delay monitoring</h3>${tag(delayed.length + " open", "yellow")}</div>${delayed.slice(0, 3).map(caseLink).join("") || empty("No delays reported", "schedule")}</div>`;
+  const h = data.holds;
+  const stopRows = [...new Set(h.map((x) => x.stop))].map((s) => {
+    const a = h.filter((x) => x.stop === s);
+    return `<tr><td>${esc(s)}</td>${["waiting", "boarded", "expired"].map((status) => `<td>${holds(a, status)}</td>`).join("")}</tr>`;
+  });
+  const pickups =
+    table(["Stop", "Waiting", "Boarded", "Expired"], stopRows) +
+    `<p>Students · ${holds(h.filter((x) => x.role === "student"))} &nbsp; Teachers · ${holds(h.filter((x) => x.role === "teacher"))}</p>`;
+  const accounts = pending
+    ? card(
+        "Pending Approvals & Activity",
+        `<div class="stack tight">${pending.map((x) => `<div class="item"><div class="row">${esc(x.name)} · ${x.role} · ${esc(x.id)}${btn("account", "Review", "green", x.id)}</div></div>`).join("") || "<p>No applications awaiting review.</p>"}${activity.map((x) => `<p>${at(x.created)} · ${esc(x.name)} · ${esc(x.action)} · ${esc(x.details)}</p>`).join("")}</div>`,
+        tag(pending.length + " pending", "lavender"),
+      )
+    : "";
+  return `<div class="stack">${banner}
+ <div class="row"><div><h1>Transport Overview</h1><p>Fleet activity and pickup requests across both trips today.</p></div><div class="line">${data.canSample ? btn("example", "Load example trip", "lavender") : ""}${btn("fleet", "View fleet", "blue")}</div></div>
+ <div class="metrics">${metric("Total buses", Object.keys(data.buses).length, "blue", "directions_bus") + metric("Active buses", t.length, "green", "my_location") + metric("Live GPS", t.filter((t) => t.fresh).length, "green", "satellite_alt") + metric("Delayed buses", t.filter(delayOf).length, "yellow", "schedule") + metric("Emergencies", emergencies.length, "coral", "emergency")}</div>
+ <div class="ministats">${btn("pickups", "Today's pickups · " + holds(h), "white")}${data.access.includes("queries") ? btn("queries", "Open queries · " + queriesOpen.length, "white") : ""}${pending ? btn("pending", "Approvals · " + pending.length, "white") : ""}${btn("emergency", "Replacements · " + emergencies.filter((r) => r.status === "Dispatched").length, "white")}</div>
+ <div class="split">${mapCard(false)}${card("Incidents & Delays", incidents, tag(emergencies.length + " active", emergencies.length ? "coral" : "green"))}</div>
+ ${data.access.includes("queries") ? card("Recent Queries & Complaints", ticketTable(all("queries").slice(0, 4)), btn("queries", "View all", "yellow")) : ""}
+ <div class="pair" id="pickups">${card("Pickup requests by route", chart(Object.keys(data.routes).map((k) => ["Route " + k, holds(h.filter((r) => r.route === k))])), tag("Today", "green"))}${card("Pickup & Hold Requests", pickups)}</div><div id="pending">${accounts}</div></div>`;
+}
+const input = (name, placeholder) =>
+  `<input type="search" data-filter="${name}" aria-label="${placeholder}" placeholder="${placeholder}" value="${esc(filters[name])}">`;
+const select = (name, label, choices) =>
+  `<select data-filter="${name}" aria-label="${label}">${option("", label)}${choices.map((x) => option(x, x, filters[name])).join("")}</select>`;
+const matches = (...fields) =>
+  fields
+    .join(" ")
+    .toLowerCase()
+    .includes((filters.q || "").trim().toLowerCase());
+function buses() {
+  return data.trips.filter(
+    (t) =>
+      matches(t.bus, data.buses[t.bus], t.driver, t.name, ...t.path) &&
+      (!filters.route || t.routes.includes(filters.route)) &&
+      (!filters.status || status(t) === filters.status) &&
+      (!filters.shift || t.direction === filters.shift),
+  );
+}
+function mapCard(tall) {
+  const list = buses(),
+    t = list.find((t) => t.id === (focusBus || selected)) || list[0];
+  const controls = `<div id="map" class="${tall ? "tall" : ""}"></div><div class="legend line muted">${Object.entries(
+    colors,
+  )
+    .slice(0, 4)
+    .map(([key, value]) => `<span><b class="${value}"></b>${key}</span>`)
+    .join("")}</div>
+ <p>${list.length ? "Only fresh GPS positions are plotted. Dotted lines connect scheduled stops." : "Showing scheduled routes. No matching live trips."}</p>`;
+  const summary =
+    !tall && t
+      ? `<div class="item"><div class="row"><h3>Bus ${t.bus} · ${esc(t.name)}</h3>${tag(status(t), colors[status(t)])}</div><div class="row"><p>${esc(t.path[t.idx])} · ${t.fresh ? "Live GPS" : "GPS unavailable"}</p>${btn("fleet", "View details", "dark", t.id)}</div></div>`
+      : "";
+  return card(
+    tall ? "Fleet map" : "Live Fleet Tracking",
+    `<div class="stack tight">${controls}${summary}</div>`,
+    `<div class="line">${btn("center", "Fit routes")}${btn("tiles", localStorage.mapTiles === "yes" ? "Route only" : "Street map")}</div>`,
+  );
+}
+function draw(old) {
+  const list = buses();
+  const key = JSON.stringify([
+    area,
+    localStorage.mapTiles,
+    list.map((t) => [t.id, t.bus, t.gps, t.fresh, status(t)]),
+  ]);
+  if (map && old && mapKey === key) {
+    el("map").replaceWith(old);
+    map.invalidateSize();
+    return;
+  }
+  if (map) map.remove();
+  mapKey = key;
+  map = L.map("map", { scrollWheelZoom: false, attributionControl: false });
+  if (localStorage.mapTiles === "yes") {
+    L.control.attribution({ prefix: false }).addTo(map);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "© OpenStreetMap contributors",
+    }).addTo(map);
+  }
+  const paths = list.length
+    ? list.map((t) => t.path)
+    : Object.values(data.routes);
+  const coords = [];
+  paths.forEach((path, j) =>
+    L.polyline(
+      path.map((s) => data.points[s]),
+      {
+        color: ["#243447", "#697bad", "#43987d"][j % 3],
+        dashArray: "6 6",
+        weight: 3,
+      },
+    ).addTo(map),
+  );
+  for (const s of new Set(paths.flat())) {
+    const pos = data.points[s];
+    coords.push(pos);
+    L.circleMarker(pos, {
+      radius: 5,
+      color: "#425474",
+      weight: 2,
+      fillOpacity: 1,
+      fillColor: "white",
+    })
+      .addTo(map)
+      .bindTooltip(esc(s), {
+        permanent: true,
+        direction: "top",
+        offset: [0, -4],
+        className: "stop",
+      });
+  }
+  for (const t of list.filter((t) => t.fresh)) {
+    const pos = [t.lat, t.lon];
+    coords.push(pos);
+    L.marker(pos, {
+      title: "Bus " + t.bus,
+      icon: L.divIcon({
+        className: "pin " + colors[status(t)],
+        html: esc(t.bus),
+        iconSize: [37, 37],
+      }),
+    })
+      .addTo(map)
+      .on("click", () => {
+        focusBus = t.id;
+        render();
+      });
+  }
+  map.routes = coords;
+  map.fitBounds(coords, { padding: [55, 45], maxZoom: 15 });
+  map.on("resize", () =>
+    map?.fitBounds(coords, { padding: [55, 45], maxZoom: 15 }),
+  );
+}
+function fleet() {
+  const list = buses(),
+    t = list.find((t) => t.id === (focusBus || selected)) || list[0];
+  const filter = `<div class="filter">${input("q", "Search bus, driver or stop") + select("route", "All routes", Object.keys(data.routes)) + select("status", "All statuses", Object.keys(colors)) + select("shift", "Towards…", ["college", "home"])}</div>`;
+  const info = t
+    ? card(
+        "Bus " + t.bus,
+        `<div class="stack tight">${facts([
+          ["Registration", data.buses[t.bus]],
+          ["Driver", t.name],
+          ["Contact", t.driver],
+          ["Route", t.routes.join(" + ") + " · " + t.direction],
+          [
+            "Next stop",
+            t.phase === "complete" ? "At destination" : t.path[t.idx],
+          ],
+          [
+            "GPS",
+            t.fresh
+              ? "Live · " + clock(t.gps)
+              : t.gps
+                ? "Last seen " + at(t.gps)
+                : "Not shared",
+          ],
+          [
+            "Final stop ETA",
+            t.phase === "complete"
+              ? "Arrived"
+              : "~" + clock(data.now + t.eta.at(-1) * 60),
+          ],
+          ["Capacity", t.capacity],
+          [
+            "Waiting / Boarded",
+            ["waiting", "boarded"]
+              .map((s) =>
+                holds(
+                  data.holds.filter((h) => h.trip === t.id),
+                  s,
+                ),
+              )
+              .join(" / "),
+          ],
+        ])}
+ <div class="line">${contact(t.driver)}${btn("route", "View route", "green", t.id)}${btn("announce", "Send announcement", "blue", t.id)}${urgentOf(t) ? btn("case", "Manage incident", "coral", urgentOf(t).id) : ""}</div></div>`,
+        tag(status(t), colors[status(t)]),
+      )
+    : card(
+        "Bus details",
+        empty(
+          "Start a trip from the driver portal to see live information.",
+          "directions_bus",
+        ),
+      );
+  return `<div class="stack">${filter}<div class="split">${mapCard(true)}${info}</div>${card(
+    "Active trips",
+    table(
+      ["Bus", "Driver", "Routes", "Status", "GPS", ""],
+      list.map(
+        (x) =>
+          `<tr class="${x === t ? "selected" : ""}"><td>Bus ${x.bus}</td><td>${esc(x.name)}</td><td>${x.routes.join(" + ")}</td><td>${tag(status(x), colors[status(x)])}</td><td>${x.fresh ? "Live" : "Unavailable"}</td><td>${btn("focus", "Inspect", "dark", x.id)}</td></tr>`,
+      ),
+    ),
+    tag(list.length + " shown", "green"),
+  )}</div>`;
+}
+function contact(phone) {
+  return /^\d{10}$/.test(phone) && !config.demo
+    ? `<a class="btn dark" href="tel:${phone}">Call driver</a>`
+    : "";
+}
+function caseLink(r) {
+  return `<button class="item ${r.area === "emergency" ? "red" : ""} ${selected === r.id ? "chosen" : ""}" data-act="case" data-key="${r.id}"><div class="row"><b>#${r.id} · ${esc(busOf(r))}</b>${tag(r.minutes ? r.minutes + " min" : r.status, r.urgent ? "coral" : r.area === "delays" ? "yellow" : "white")}</div><p>${esc(r.kind)} · ${at(r.created)}</p><p>${esc(r.details.slice(0, 115))}</p></button>`;
+}
+function ticketTable(items) {
+  return table(
+    ["ID", "Raised by", "Bus / Route", "Category", "Priority", "Status", ""],
+    items.map(
+      (r) =>
+        `<tr class="${r.id === selected ? "selected" : r.urgent ? "hot" : ""}" data-act="case" data-key="${r.id}"><td>#TK-${r.id}</td><td>${esc(r.name)}<small>${esc(r.uid)} · ${r.role}</small></td><td>${esc(busOf(r))}</td><td>${esc(r.kind)}</td><td>${r.urgent ? tag("Urgent", "coral") : tag("Normal", "blue")}</td><td>${esc(r.status)}</td><td>${btn("case", "Review", "dark", r.id)}</td></tr>`,
+    ),
+  );
+}
+function historyBox(r) {
+  const events = [
+    ...r.log,
+    { created: r.created, name: r.name, action: "Reported", details: "" },
+  ];
+  return card(
+    "Action Log",
+    `<div class="stack tight">${events.map((x) => `<div class="wrap"><small>${at(x.created)} · ${esc(x.name)}</small><strong>${esc(x.action)}</strong> ${esc(x.details)}</div>`).join("")}</div>`,
+  );
+}
+function detail(r) {
+  if (!r) return empty("Choose a report to review it.", "fact_check");
+  const e = r.area === "emergency",
+    q = r.area === "queries",
+    t = tripOf(r),
+    closed = r.status === "Resolved";
+  const action = (op, label = op, color = "") => btn(op, label, color, r.id);
+  let actions = [];
+  if (!closed) {
+    if (r.status === "New")
+      actions.push(
+        action("Acknowledge", q ? "Start review" : "Acknowledge", "dark"),
+      );
+    if (e) {
+      if (r.status === "Acknowledged")
+        actions.push(action("Assistance", "Log assistance", "blue"));
+      if (t && ["Acknowledged", "Assistance"].includes(r.status))
+        actions.push(action("Dispatch", "Dispatch replacement", "dark"));
+      if (r.status === "Dispatched" && t)
+        actions.push(action("Transfer", "Confirm transfer", "lavender"));
+    }
+    if (r.area === "delays")
+      actions.push(action("Update delay", "Update delay", "yellow"));
+    if (!q && t)
+      actions.push(
+        action("Notify riders", "Notify students & teachers", "blue"),
+      );
+    actions.push(
+      action("Reply", q ? "Reply to user" : "Reply to driver", "dark"),
+      action("Internal note"),
+    );
+    if (r.kind === "Stop change" && data.access.includes("accounts"))
+      actions.push(action("Approve stop", "Approve stop change", "lavender"));
+    if (!r.urgent) actions.push(action("Escalate", "Escalate", "red"));
+    actions.push(
+      action("Resolve", q ? "Resolve ticket" : "Mark resolved", "green"),
+    );
+  }
+  const stages = [
+    "New",
+    "Acknowledged",
+    "Assistance",
+    "Dispatched",
+    "Transferred",
+    "Resolved",
+  ];
+  const timeline = e
+    ? `<div class="timeline">${stages.map((s, i) => `<span class="${s === r.status ? "green" : s === "New" || r.log.some((l) => l.action === ["", "Acknowledge", "Assistance", "Dispatch", "Transfer", "Resolve"][i]) ? "blue" : "gray"}">${i + 1}. ${i === 0 ? "Reported" : s}</span>`).join("")}</div>`
+    : "";
+  const info = q
+    ? `<small>${esc(r.name)} · ${esc(r.uid)} · ${esc(r.stop)}</small>`
+    : facts([
+        ["Driver", r.name + " · " + r.uid],
+        [
+          "Report GPS",
+          r.lat == null
+            ? "Unavailable"
+            : r.lat.toFixed(5) + ", " + r.lon.toFixed(5),
+        ],
+        ...(r.minutes ? [["Reported delay", r.minutes + " min"]] : []),
+        ...(r.replacement
+          ? [["Replacement", "Bus " + r.replacement + " · " + r.backup]]
+          : []),
+      ]);
+  return `<div class="stack">${card((q ? "#TK-" : "#") + r.id + " · " + esc(busOf(r)), `<div class="stack tight"><div class="row">${tag(r.kind, r.urgent ? "coral" : "blue")}<small>${at(r.created)}</small></div>${timeline}${info}<div class="item"><p>${esc(r.details)}</p></div><div class="line">${actions.join("")}${q ? "" : contact(r.uid)}</div></div>`, tag(r.status, closed ? "green" : "yellow"))}${historyBox(r)}</div>`;
+}
+function queries() {
+  const list = all("queries").sort(
+    (a, b) => Number(b.urgent) - Number(a.urgent),
+  );
+  const result = list.filter(
+    (r) =>
+      matches(r.name, r.uid, r.bus, r.id, "#TK-" + r.id, r.details, r.kind) &&
+      (!filters.kind || r.kind === filters.kind) &&
+      (!filters.state || r.status === filters.state),
+  );
+  const stats = [
+    ["Total queries", list.length],
+    ...["New", "In progress", "Resolved"].map((s) => [
+      s,
+      list.filter((r) => r.status === s).length,
+    ]),
+    ["Urgent & open", openCases("queries").filter((r) => r.urgent).length],
+  ];
+  return `<div class="stack"><div class="metrics">${stats.map((x) => metric(...x)).join("")}</div><div class="filter">${input("q", "Search ticket, name, ID or bus") + select("kind", "All categories", ["Pickup issue", "Stop change", "Safety", "Other"]) + select("state", "All statuses", ["New", "In progress", "Resolved"])}</div><div class="split">${card("Ticket Queue", ticketTable(result), tag(result.length + " tickets", "blue"))}<div id="detail">${detail(result.find((r) => r.id === selected) || result[0])}</div></div></div>`;
+}
+function emergency() {
+  const list = all("emergency").filter((r) =>
+    filters.state === "History"
+      ? r.status === "Resolved"
+      : r.status !== "Resolved",
+  );
+  const active = list.find((r) => r.id === selected) || list[0];
+  return `<div class="split reverse"><div class="stack">${card("Incidents", `<div class="stack tight scroll">${list.map(caseLink).join("") || empty("No incidents in this queue.", "health_and_safety")}</div>`, select("state", "Active", ["History"]))}${card("Response Protocol", "<p>Contact emergency services directly when needed. Coordinate assistance with the driver. Confirm passenger safety before closing an incident.</p>")}</div><div id="detail">${detail(active)}</div></div>`;
+}
+function delays() {
+  const records = openCases("delays"),
+    known = records.filter((r) => r.minutes);
+  const minutes = known.map((r) => r.minutes);
+  const list = all("delays").filter(
+    (r) =>
+      (filters.state === "History") === (r.status === "Resolved") &&
+      matches(r.uid, r.bus, r.name, r.details) &&
+      (!filters.severity || severity(r) === filters.severity),
+  );
+  const active = list.find((r) => r.id === selected);
+  function severity(r) {
+    return !r.minutes
+      ? "Unconfirmed"
+      : r.minutes <= 10
+        ? "Minor"
+        : r.minutes <= 20
+          ? "Moderate"
+          : "Major";
+  }
+  const rows = list.map((r) => {
+    const t = tripOf(r);
+    return `<tr data-act="case" data-key="${r.id}"><td>${esc(busOf(r))}<small>${t ? "Route " + t.routes.join(" + ") : "No active trip"}</small></td><td>${esc(r.name)}</td><td>${at(r.created)}</td><td>${tag(r.minutes ? r.minutes + " min" : "Unconfirmed", { Major: "coral", Moderate: "yellow", Minor: "green" }[severity(r)])}</td><td>${esc(r.details)}</td><td>${t?.riders ?? "—"}</td><td>${btn("case", "Review", "dark", r.id)}</td></tr>`;
+  });
+  return `<div class="stack"><div class="metrics">${metric("Active delayed buses", data.trips.filter(delayOf).length) + metric("Open reports", records.length) + metric("Average delay", minutes.length ? Math.round(minutes.reduce((a, b) => a + b, 0) / minutes.length) + " min" : "—") + metric("Longest delay", minutes.length ? Math.max(...minutes) + " min" : "—")}</div>
+ <div class="filter">${input("q", "Bus, driver or reason") + select("severity", "All severities", ["Minor", "Moderate", "Major", "Unconfirmed"]) + select("state", "Open", ["History"])}</div>
+ ${card("Delay reports", table(["Bus & route", "Driver", "Reported", "Delay", "Reason", "Assigned riders", ""], rows), `<div class="line">${tag("Minor · 1–10 min", "green") + tag("Moderate · 11–20 min", "yellow") + tag("Major · 21+ min", "coral")}</div>`)}
+ <div id="detail">${active ? detail(active) : ""}</div>${card(
+   "Frequently Delayed Routes",
+   chart(
+     data.trends.map((x) => ["Route " + x.route, x.total]),
+     "×",
+   ),
+   tag("Last 30 days", "lavender"),
+ )}</div>`;
+}
+function modal(title, html, label, fn) {
+  dlg.innerHTML = `<form class="stack tight"><div class="row"><h2>${esc(title)}</h2>${btn("close", "Close")}</div>${html}<p id="error" role="alert" class="error"></p>${fn ? `<button type="submit" class="dark">${esc(label)}</button>` : ""}</form>`;
+  $("dialog form").onsubmit = (e) => {
+    e.preventDefault();
+    fn?.(Object.fromEntries(new FormData(e.target)));
+  };
+  if (!dlg.open) dlg.showModal();
+}
+const message = (label) =>
+  `<label>${label}<textarea required name="text" maxlength="800" rows="4"></textarea></label>`;
+const check = (label) =>
+  `<label class="line"><input type="checkbox" name="confirmed" style="width:auto" required>${label}</label>`;
+function handleCase(op, r) {
+  if (!r) return toast("Refresh to see this report.");
+  const send = (fields) =>
+    save("admin-case", {
+      id: r.id,
+      op,
+      revision: r.revision,
+      ...fields,
+      confirmed: !!fields?.confirmed,
+    });
+  if (["Acknowledge", "Escalate"].includes(op)) return send({});
+  let html = message(
+    {
+      "Internal note": "Visible only to authorised office staff",
+      Reply: "Private message to " + esc(r.name),
+      Resolve: "Resolution to send to " + esc(r.name),
+      Assistance: "Assistance arranged · shared with driver",
+      "Notify riders": "Message to all riders assigned to this trip",
+    }[op],
+  );
+  if (op === "Resolve" && r.area === "emergency")
+    html +=
+      check("I have confirmed passenger safety.") +
+      (r.status === "Dispatched"
+        ? "<p>This cancels the outstanding replacement assignment.</p>"
+        : "");
+  if (op === "Update delay")
+    html = `<label>Estimated delay in minutes<input required type="number" name="minutes" value="${r.minutes || ""}" min="1" max="720"></label>`;
+  if (op === "Approve stop") {
+    const choices = Object.entries(data.routes).flatMap(([route, stops]) =>
+      stops
+        .slice(0, -1)
+        .filter((stop) => route !== r.route || stop !== r.stop)
+        .map((stop) =>
+          option(
+            JSON.stringify([route, stop]),
+            "Route " + route + " · " + stop,
+          ),
+        ),
+    );
+    modal(
+      "Approve stop change",
+      `<p>${esc(r.name)} · ${esc(r.stop)} · Route ${esc(r.route)}</p><p>${esc(r.details)}</p><label>New pickup assignment<select name="newStop" required><option value="">Select stop</option>${choices.join("")}</select></label>` +
+        check("I verified this change with the college."),
+      "Update pickup",
+      (fields) => {
+        const [route, stop] = JSON.parse(fields.newStop);
+        send({
+          route,
+          stop,
+          fromRoute: r.route,
+          fromStop: r.stop,
+          confirmed: true,
+        });
+      },
+    );
+    return;
+  }
+  if (op === "Dispatch") {
+    const reserved = openCases("emergency")
+      .filter((x) => x.status === "Dispatched")
+      .map((x) => x.replacement);
+    const options = data.available.flatMap((d) =>
+      d.buses
+        .split(",")
+        .filter(
+          (b) => !reserved.includes(b) && !data.trips.some((t) => t.bus === b),
+        )
+        .map((b) =>
+          option(JSON.stringify([d.id, b]), "Bus " + b + " · " + d.name),
+        ),
+    );
+    if (!options.length)
+      return modal(
+        "No available replacements",
+        "<p>No free authorised bus and driver pair. Coordinate assistance with the transport office.</p>",
+      );
+    html = `<label>Available driver & bus<select name="pair">${options.join("")}</select></label><p>This reserves the bus and sends an in-app request to the driver. Confirm the handover separately.</p>`;
+  }
+  if (op === "Transfer")
+    html =
+      check(
+        "The passengers and driver have completed the handover to Bus " +
+          esc(r.replacement) +
+          ".",
+      ) +
+      "<p>This changes the active bus and driver, clears the previous GPS position and alerts riders.</p>";
+  modal(
+    op + " · #" + r.id,
+    html,
+    op === "Reply" ? "Send reply" : op,
+    (fields) => {
+      if (fields.minutes) fields.minutes = Number(fields.minutes);
+      if (fields.pair) [fields.driver, fields.bus] = JSON.parse(fields.pair);
+      send(fields);
+    },
+  );
+}
+function review(uid) {
+  const a = data.pending.find((x) => x.id === uid);
+  const options = (items) => items.map((k) => option(k, k)).join("");
+  const assign =
+    a.role === "driver"
+      ? `<label>Bus<select name="bus">${options(Object.keys(data.buses))}</select></label>`
+      : `<label>Route<select name="route">${options(Object.keys(data.routes))}</select></label><label>Stop<select name="stop"></select></label>`;
+  modal(
+    "Review " + a.role,
+    `<p>${esc(a.name)} · ${esc(uid)} · ${esc(a.email)}</p><label>Decision<select name="op"><option>Approve</option><option>Reject</option></select></label><div id="assignment">${assign}</div>` +
+      check("I have verified the application."),
+    "Save decision",
+    (fields) => save("admin-account", { uid, ...fields }),
+  );
+  const { op, route, stop } = $("dialog form").elements;
+  op.onchange = () => (el("assignment").hidden = op.value === "Reject");
+  if (route) {
+    route.onchange = () =>
+      (stop.innerHTML = options(data.routes[route.value].slice(0, -1)));
+    route.onchange();
+  }
+}
+document.addEventListener("input", (e) => {
+  const key = e.target.dataset.filter;
+  if (!key) return;
+  filters[key] = e.target.value;
+  focusBus = null;
+  render();
+});
+document.addEventListener("click", async (e) => {
+  const node = e.target.closest("[data-act]");
+  if (!node) return;
+  const { act, key } = node.dataset;
+  try {
+    if (act === "close") return dlg.close();
+    if (act === "menu") {
+      document.body.classList.toggle(innerWidth <= 1000 ? "open" : "collapsed");
+      return setTimeout(() => map?.invalidateSize(), 60);
+    }
+    if (writing) return;
+    if (act === "logout") {
+      await api("logout");
+      reset();
+      location.replace("/admin");
+      return;
+    }
+    if (act === "refresh") return await refresh(true);
+    if (act === "search") {
+      modal(
+        "Search transport",
+        input("global", "Name, stop, bus or ticket") +
+          '<div id="matches" class="stack tight"></div>',
+      );
+      const field = $("dialog input");
+      field.removeAttribute("data-filter");
+      field.oninput = () => {
+        const term = field.value.toLowerCase().trim();
+        const test = (...fields) =>
+          fields.join(" ").toLowerCase().includes(term);
+        const trips = (data.trips || []).filter((t) =>
+          test(t.name, t.driver, "bus " + t.bus, t.routes.join(" "), ...t.path),
+        );
+        const tickets = data.cases.filter((r) =>
+          test(r.name, r.uid, r.id, r.kind, r.details, busOf(r)),
+        );
+        el("matches").innerHTML =
+          trips
+            .map((t) =>
+              btn("fleet", "Bus " + t.bus + " · " + t.name, "blue", t.id),
+            )
+            .join("") +
+            tickets
+              .filter((r) => r.status !== "Resolved")
+              .slice(0, 15)
+              .map(caseLink)
+              .join("") || empty("No matching live trips or open reports.");
+      };
+      field.oninput();
+      return;
+    }
+    if (act === "inbox") {
+      const list = data.cases.filter((r) => r.status !== "Resolved");
+      return modal(
+        "Open reports",
+        list.map(caseLink).join("") || empty("No open reports."),
+      );
+    }
+    if (act === "account") return review(key);
+    if (act === "example")
+      return modal(
+        "Load example trip",
+        "<p>Create a sample bus trip, two pickups, a complaint, a delay and a tyre puncture in this demo. These records will also appear in the other portals.</p>",
+        "Load example",
+        () => save("admin-example", {}),
+      );
+    if (act === "pickups" || act === "pending") {
+      el(act).scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    if (act === "center")
+      return map.fitBounds(map.routes, { padding: [45, 40] });
+    if (act === "tiles") {
+      localStorage.mapTiles = localStorage.mapTiles === "yes" ? "no" : "yes";
+      render();
+      return;
+    }
+    if (act === "focus") {
+      focusBus = Number(key);
+      render();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (act === "case") {
+      const r = caseOf(key);
+      if (dlg.open) filters = {};
+      if (dlg.open) dlg.close();
+      if (area === r.area) {
+        selected = r.id;
+        render();
+      } else {
+        location.hash = links(r.area, r.id);
+      }
+      setTimeout(() => {
+        if (innerWidth <= 800 || r.area === "delays")
+          el("detail")?.scrollIntoView({ block: "start" });
+      }, 80);
+      return;
+    }
+    if (Object.hasOwn(pages, act)) {
+      if (dlg.open) dlg.close();
+      if (location.hash === links(act, key)) navigate();
+      else location.hash = links(act, key);
+      return;
+    }
+    if (act === "route" || act === "announce") {
+      const trip = data.trips.find((x) => x.id === Number(key));
+      if (act === "announce")
+        return modal(
+          "Bus " + trip.bus,
+          message("Send to the driver and all assigned riders"),
+          "Send announcement",
+          (f) => save("admin-announce", { trip: trip.id, ...f }),
+        );
+      return modal(
+        "Route " + trip.routes.join(" + "),
+        facts(
+          trip.path.map((s, i) => [
+            esc(s),
+            i < trip.idx
+              ? "Passed"
+              : trip.phase === "complete"
+                ? "Complete"
+                : trip.eta[i] === 0
+                  ? "At stop"
+                  : "~" + clock(data.now + trip.eta[i] * 60),
+          ]),
+        ),
+      );
+    }
+    handleCase(act, caseOf(key));
+  } catch (e) {
+    toast(e.message);
+  }
+});
+async function boot() {
+  try {
+    config = await api("config");
+    if (config.demo) {
+      el("sample").hidden = el("hint").hidden = false;
+      el("otp").hidden = true;
+      form.elements.code.required = false;
+      el("mode").textContent = "Demo";
+    }
+    setInterval(() => refresh(), 5000);
+    if (store.adminToken) await refresh(true);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refresh();
+    });
+  } catch (e) {
+    el("login-error").textContent = e.message;
+  }
+}
+boot();

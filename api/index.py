@@ -74,13 +74,17 @@ def run(action, p, env):
         db.row_factory = sqlite3.Row
         binding = ride.REQUEST_DB.set(db)
         try:
+            before = db.total_changes
             if raw is None:
                 ride.require(action == "login", "Sign in again.", 401)
                 ride.init()
             else:
                 db.deserialize(zlib.decompress(raw))
+                if not ride.one(
+                    db, "SELECT name FROM sqlite_master WHERE name='administrators'"
+                ):
+                    ride.init()
             db.execute("PRAGMA foreign_keys=ON")
-            before = db.total_changes
             result = server.api(action, p, env)
             if db.total_changes != before:
                 data = zlib.compress(db.serialize(), 3)
@@ -108,7 +112,7 @@ def app(environ, start_response):
             result = {
                 "service": "SJCE Ride",
                 "storage": bool(os.getenv("BLOB_READ_WRITE_TOKEN")),
-                "roles": 3,
+                "roles": 4,
             }
         else:
             ride.require(
@@ -127,6 +131,9 @@ def app(environ, start_response):
     except ride.Problem as e:
         code = e.status
         result = {"error": str(e)}
+    except (ValueError, TypeError, AttributeError, KeyError, OverflowError):
+        code = 400
+        result = {"error": "Invalid request fields."}
     except HTTPError as e:
         print("Blob service error", e.code, op)
         code = 503

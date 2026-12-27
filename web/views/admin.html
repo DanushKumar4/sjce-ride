@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Transport Administration · SJCE Ride</title>
+    <link rel="icon" href="/assets/898418.png" />
+    <link rel="stylesheet" href="/assets/leaflet.css" />
+    <link rel="stylesheet" href="/admin.css" />
+    <script defer src="/assets/leaflet.js"></script>
+    <script defer src="/admin.js"></script>
+  </head>
+  <body>
+    <div id="login">
+      <header class="row">
+        <a class="brand" href="/"
+          ><img alt="" src="/assets/898418.png" />
+          <div>
+            SJCE Ride<small>St. Joseph’s College of Engineering</small>
+          </div></a
+        >
+        <a href="/" class="btn white"
+          ><i>arrow_back</i> Rider & driver sign in</a
+        >
+      </header>
+      <main>
+        <section class="intro">
+          <span class="tag lavender"
+            ><i>admin_panel_settings</i> Transport Administration</span
+          >
+          <h1>Command your campus fleet with clarity.</h1>
+          <p>
+            Monitor live buses, coordinate emergencies and resolve student and
+            staff requests.
+          </p>
+          <div class="pair">
+            <div class="card">
+              <i class="square green">shield</i>
+              <h3>Role-based access</h3>
+              <p>Permissions follow your office role.</p>
+            </div>
+            <div class="card">
+              <i class="square yellow">lock</i>
+              <h3>Two-step sign-in</h3>
+              <p>College accounts use an authenticator.</p>
+            </div>
+          </div>
+        </section>
+        <form class="card" id="credentials">
+          <div class="row">
+            <h2>Administrator Sign In</h2>
+            <span id="mode" class="tag green">Transport office</span>
+          </div>
+          <p>Choose your assigned role and verify your credentials.</p>
+          <fieldset>
+            <legend>Administrative role</legend>
+            <div id="scopes"></div>
+          </fieldset>
+          <div class="pair">
+            <label
+              >Admin ID<input
+                name="id"
+                required
+                placeholder="ADM-SJCE-014"
+                autocomplete="username"
+            /></label>
+            <label
+              >Official college email<input
+                type="email"
+                name="email"
+                placeholder="name@college.edu"
+                required
+                autocomplete="email"
+            /></label>
+            <label
+              >Password<span class="pass"
+                ><input
+                  name="password"
+                  type="password"
+                  required
+                  placeholder="Enter password"
+                  autocomplete="current-password"
+                /><button type="button" id="eye" aria-label="Show password">
+                  <i>visibility</i>
+                </button></span
+              ></label
+            >
+            <label id="otp"
+              >Authenticator code<input
+                name="code"
+                autocomplete="one-time-code"
+                inputmode="numeric"
+                pattern="[0-9]{6}"
+                maxlength="6"
+                placeholder="6-digit code"
+                required
+            /></label>
+          </div>
+          <p id="login-error" role="alert"></p>
+          <button type="submit" class="dark large">
+            Sign in to Transport Overview <i>arrow_forward</i>
+          </button>
+          <button type="button" class="green large" id="sample" hidden>
+            Use sample admin account
+          </button>
+          <p id="hint" hidden>
+            Sample workspace only. Use the same browser as the other portals.
+            Avoid personal data.
+          </p>
+        </form>
+      </main>
+      <footer class="row">
+        <span
+          >St. Joseph’s College of Engineering · Transport Administration</span
+        ><span>Role-based permissions · Action log</span>
+      </footer>
+    </div>
+    <div id="workspace" hidden>
+      <aside>
+        <a class="brand" href="#dashboard"
+          ><img src="/assets/898418.png" alt="" />
+          <div>SJCE Ride<small>Transport Admin</small></div></a
+        >
+        <nav></nav>
+        <button data-act="logout" id="logout"><i>logout</i> Log out</button>
+      </aside>
+      <button id="shade" aria-label="Close menu" data-act="menu"></button>
+      <header class="bar">
+        <button data-act="menu" aria-label="Menu" class="white round">
+          <i>menu</i>
+        </button>
+        <div id="heading"></div>
+        <div class="tools">
+          <button
+            class="white round"
+            data-act="search"
+            aria-label="Search trips and reports"
+            title="Search trips and reports"
+          >
+            <i>search</i>
+          </button>
+          <span id="sync" role="status"></span>
+          <button
+            data-act="refresh"
+            class="white round"
+            aria-label="Refresh"
+            title="Refresh"
+          >
+            <i>refresh</i>
+          </button>
+          <button
+            data-act="inbox"
+            class="white round"
+            aria-label="Notifications"
+          >
+            <i>notifications</i><b id="dot"></b>
+          </button>
+          <div id="identity"></div>
+        </div>
+      </header>
+      <main id="view"></main>
+    </div>
+    <dialog></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

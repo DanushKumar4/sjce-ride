@@ -24,3 +24,15 @@ CREATE INDEX IF NOT EXISTS inbox ON messages(uid,id);
 CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, uid TEXT REFERENCES users, trip INTEGER REFERENCES trips,
  created INTEGER, kind TEXT, details TEXT, lat REAL, lon REAL, delivery TEXT DEFAULT 'Saved locally');
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, trip INTEGER REFERENCES trips, stamp INTEGER, stop TEXT, action TEXT);
+
+CREATE TABLE IF NOT EXISTS administrators(
+ uid TEXT PRIMARY KEY REFERENCES users, scope TEXT NOT NULL, secret TEXT, last_code INTEGER DEFAULT -1);
+CREATE TABLE IF NOT EXISTS case_state(
+ report INTEGER PRIMARY KEY REFERENCES reports, status TEXT DEFAULT 'New', urgent INTEGER DEFAULT 0,
+ minutes INTEGER, bus TEXT, revision INTEGER DEFAULT 0, replacement TEXT, backup TEXT REFERENCES users);
+CREATE UNIQUE INDEX IF NOT EXISTS reserved_bus ON case_state(replacement) WHERE status='Dispatched';
+CREATE UNIQUE INDEX IF NOT EXISTS reserved_driver ON case_state(backup) WHERE status='Dispatched';
+CREATE TABLE IF NOT EXISTS office_log(
+ id INTEGER PRIMARY KEY, created INTEGER NOT NULL, admin TEXT REFERENCES administrators,
+ report INTEGER REFERENCES reports, action TEXT NOT NULL, details TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS case_activity ON office_log(report,id);

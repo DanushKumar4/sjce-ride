@@ -61,7 +61,11 @@ def deliver(num):
 
 def auth(action, p):
     role = p.get("role")
-    require(role in ("student", "teacher", "driver"), "Choose a role.")
+    require(
+        role in ("student", "teacher", "driver")
+        or (role == "admin" and action == "login"),
+        "Choose a role.",
+    )
     if action == "login":
         uid = p["id"].strip().upper()
         with database() as c:
@@ -75,6 +79,10 @@ def auth(action, p):
         require(user["active"] == 1, "This account is awaiting college approval.", 403)
         token = secrets.token_urlsafe(32)
         with database() as c:
+            if role == "admin":
+                import admin
+
+                admin.verify(c, user, p)
             c.execute("DELETE FROM sessions WHERE expires<=?", (now(),))
             c.execute(
                 "INSERT INTO sessions VALUES(?,?,?)",
@@ -179,6 +187,8 @@ def app(env, start):
             require(isinstance(payload, dict), "Expected JSON object.")
             data = json.dumps(api(path[5:], payload, env), allow_nan=False).encode()
         else:
+            if path in ("/admin", "/admin/"):
+                path = "/views/admin.html"
             if path == "/":
                 path = "/views/login.html"
             f = (WEB / path.lstrip("/")).resolve()
