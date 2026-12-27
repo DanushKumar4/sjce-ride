@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 from api import index
-import ride
+from student_teacher_driver import ride
 
 
 class HostedTests(unittest.TestCase):

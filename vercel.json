@@ -1,10 +1,10 @@
 {
   "framework": null,
-  "buildCommand": "mkdir -p public && cp -R web/. public/ && cp web/views/login.html public/index.html",
+  "buildCommand": "mkdir -p public && cp -R student_teacher_driver/frontend/. public/ && cp -R shared/assets public/ && cp admin_portal/frontend/admin.js admin_portal/frontend/admin.css public/ && cp admin_portal/frontend/admin.html public/views/ && cp public/views/login.html public/index.html",
   "outputDirectory": "public",
   "functions": {
     "api/index.py": {
-      "includeFiles": "{network.json,schema.sql,ride.py,server.py,admin.py}"
+      "includeFiles": "{shared/network.json,shared/schema.sql,student_teacher_driver/*.py,admin_portal/*.py,server.py}"
     }
   },
   "rewrites": [

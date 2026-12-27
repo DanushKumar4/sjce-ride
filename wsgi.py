@@ -3,7 +3,7 @@
 import os
 
 os.environ.setdefault("RIDE_DEMO", "0")
-from ride import init, DEMO
+from student_teacher_driver.ride import init, DEMO
 
 if DEMO:
     raise RuntimeError("Do not expose sample accounts on a network.")

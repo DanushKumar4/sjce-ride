@@ -7,9 +7,9 @@ from contextvars import ContextVar
 
 REQUEST_DB = ContextVar("request_db", default=None)
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.environ.get("RIDE_DB", ROOT / "data/ride.sqlite3"))
-NETWORK = json.loads((ROOT / "network.json").read_text())
+NETWORK = json.loads((ROOT / "shared/network.json").read_text())
 ROUTES, POINTS, BUSES, SLOTS = (
     NETWORK[k] for k in ("routes", "stops", "buses", "slots")
 )
@@ -71,7 +71,7 @@ def init():
     if REQUEST_DB.get() is None:
         DB.parent.mkdir(exist_ok=True, parents=True)
     with database() as c:
-        c.executescript((ROOT / "schema.sql").read_text())
+        c.executescript((ROOT / "shared/schema.sql").read_text())
         if DEMO and not one(c, "SELECT id FROM users LIMIT 1"):
             rows = [
                 ("22CS1048", "student", "Karthik S.", "04", "Perumbakkam", ""),
@@ -85,7 +85,7 @@ def init():
                     "INSERT INTO users(id,role,name,route,stop,buses,hash) VALUES(?,?,?,?,?,?,?)",
                     (uid, role, name, route, stop, buses, password("RideDemo!26")),
                 )
-        import admin
+        from admin_portal import admin
 
         admin.seed(c)
         if not DEMO:
@@ -665,7 +665,7 @@ def operate(c, token, action, p):
         c.execute("DELETE FROM sessions WHERE token=?", (digest(token),))
         return {}
     if u["role"] == "admin":
-        import admin
+        from admin_portal import admin
 
         return admin.operate(c, u, action, p)
     require(not action.startswith("admin-"), "Office access required.", 403)

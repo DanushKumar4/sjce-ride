@@ -5,10 +5,40 @@ from email.message import EmailMessage
 from http import HTTPStatus
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import make_server, WSGIServer, WSGIRequestHandler
-import ride
-from ride import ROOT, DEMO, require, Problem, one, database, password, digest, now
+from student_teacher_driver import ride
+from student_teacher_driver.ride import (
+    ROOT,
+    DEMO,
+    require,
+    Problem,
+    one,
+    database,
+    password,
+    digest,
+    now,
+)
 
-WEB = ROOT / "web"
+RIDE_WEB = ROOT / "student_teacher_driver/frontend"
+ADMIN_WEB = ROOT / "admin_portal/frontend"
+ASSETS = ROOT / "shared/assets"
+
+
+def static_file(path):
+    """Map the original public URLs to the two portal folders."""
+    if path in ("/admin", "/admin/", "/views/admin.html"):
+        root, name = ADMIN_WEB, "admin.html"
+    elif path in ("/admin.js", "/admin.css"):
+        root, name = ADMIN_WEB, path[1:]
+    elif path.startswith("/assets/"):
+        root, name = ASSETS, path.removeprefix("/assets/")
+    else:
+        root = RIDE_WEB
+        name = "views/login.html" if path == "/" else path.lstrip("/")
+    target = (root / name).resolve()
+    require(target.is_relative_to(root), "Not found.", 404)
+    return target
+
+
 LIMIT = {}
 LOCK = threading.Lock()
 
@@ -80,7 +110,7 @@ def auth(action, p):
         token = secrets.token_urlsafe(32)
         with database() as c:
             if role == "admin":
-                import admin
+                from admin_portal import admin
 
                 admin.verify(c, user, p)
             c.execute("DELETE FROM sessions WHERE expires<=?", (now(),))
@@ -187,12 +217,8 @@ def app(env, start):
             require(isinstance(payload, dict), "Expected JSON object.")
             data = json.dumps(api(path[5:], payload, env), allow_nan=False).encode()
         else:
-            if path in ("/admin", "/admin/"):
-                path = "/views/admin.html"
-            if path == "/":
-                path = "/views/login.html"
-            f = (WEB / path.lstrip("/")).resolve()
-            require(f.is_relative_to(WEB) and f.is_file(), "Not found.", 404)
+            f = static_file(path)
+            require(f.is_file(), "Not found.", 404)
             data = f.read_bytes()
             mime = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
             if f.suffix == ".js":

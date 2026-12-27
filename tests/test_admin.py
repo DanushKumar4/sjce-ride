@@ -3,7 +3,9 @@
 import base64, json, secrets, sqlite3, tempfile, unittest, zlib
 from pathlib import Path
 from unittest.mock import patch
-import admin, ride, server
+from admin_portal import admin
+import server
+from student_teacher_driver import ride
 from api import index
 
 
@@ -146,7 +148,7 @@ class OfficeTests(unittest.TestCase):
         self.assertEqual(state["trends"][0]["total"], 1)
         self.change(1, 0, "Notify riders", text="Route update")
         self.assertIn("Route update", str(self.call("f", "state")["messages"]))
-        with patch("ride.now", return_value=ride.now() + 55):
+        with patch.object(ride, "now", return_value=ride.now() + 55):
             self.assertFalse(self.call()["trips"][0]["fresh"])
 
     def test_approvals(self):
@@ -197,7 +199,7 @@ class OfficeTests(unittest.TestCase):
         self.assertTrue(server.auth("login", args)["token"])
         with self.assertRaises(ride.Problem):
             server.auth("login", args)
-        with patch("ride.DEMO", False):
+        with patch.object(ride, "DEMO", False):
             self.assertFalse(self.call()["canSample"])
 
     def test_old_hosted_workspace(self):

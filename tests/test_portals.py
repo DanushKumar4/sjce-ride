@@ -1,0 +1,67 @@
+"""The two source directories share one set of public URLs."""
+
+import unittest
+import server
+
+
+class PortalLayoutTests(unittest.TestCase):
+    def get(self, path):
+        response = []
+        body = server.app(
+            {"PATH_INFO": path, "REQUEST_METHOD": "GET"},
+            lambda status, headers: response.append(status),
+        )
+        return int(response[0][:3]), b"".join(body)
+
+    def test_portal_entry_points(self):
+        for path, source in {
+            "/": "student_teacher_driver/frontend/views/login.html",
+            "/app.js": "student_teacher_driver/frontend/app.js",
+            "/app.css": "student_teacher_driver/frontend/app.css",
+            "/admin": "admin_portal/frontend/admin.html",
+            "/admin/": "admin_portal/frontend/admin.html",
+            "/views/admin.html": "admin_portal/frontend/admin.html",
+            "/admin.js": "admin_portal/frontend/admin.js",
+            "/admin.css": "admin_portal/frontend/admin.css",
+            "/assets/leaflet.js": "shared/assets/leaflet.js",
+        }.items():
+            with self.subTest(path=path):
+                self.assertEqual(
+                    self.get(path), (200, (server.ROOT / source).read_bytes())
+                )
+
+    def test_pages_and_stylesheets(self):
+        views = server.ROOT / "student_teacher_driver/frontend/views"
+        for name in (
+            "login",
+            "home",
+            "alarm",
+            "driver",
+            "end",
+            "gps",
+            "hold",
+            "language",
+            "live",
+            "profile",
+            "routes",
+            "support",
+        ):
+            for extension in ("html", "css"):
+                filename = f"{name}.{extension}"
+                with self.subTest(filename=filename):
+                    self.assertEqual(
+                        self.get("/views/" + filename),
+                        (200, (views / filename).read_bytes()),
+                    )
+
+    def test_private_files_are_outside_static_roots(self):
+        for path in (
+            "/server.py",
+            "/../ride.py",
+            "/shared/network.json",
+            "/admin_portal/admin.py",
+            "/assets/../schema.sql",
+            "/assets/../../data/ride.sqlite3",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.get(path)[0], 404)

@@ -1,9 +1,9 @@
 """Local transport office provisioning commands. Run on the database host."""
 
 import argparse, getpass, base64, os, secrets, re
-import admin
-import ride
-from ride import database, require, password, one, ROUTES, BUSES
+from admin_portal import admin
+from student_teacher_driver import ride
+from student_teacher_driver.ride import database, require, password, one, ROUTES, BUSES
 
 
 def assign(role, route, stop, buses):
@@ -15,7 +15,7 @@ def assign(role, route, stop, buses):
         return None, None, buses
     require(
         route in ROUTES and stop in ROUTES[route][:-1],
-        "Check route and stop in network.json.",
+        "Check route and stop in shared/network.json.",
     )
     return route, stop, ""
 

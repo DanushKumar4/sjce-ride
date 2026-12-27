@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 import sqlite3
-import ride, server
+import server
+from student_teacher_driver import ride
 
 
 class TripTests(unittest.TestCase):
@@ -37,7 +38,7 @@ class TripTests(unittest.TestCase):
         cls.temp.cleanup()
 
     def setUp(self):
-        self.clock = patch("ride.now", return_value=1798250400)
+        self.clock = patch.object(ride, "now", return_value=1798250400)
         self.time = self.clock.start()
         self.addCleanup(self.clock.stop)
         ride.DB = Path(self.temp.name) / (self._testMethodName + ".db")

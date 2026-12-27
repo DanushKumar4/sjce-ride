@@ -1,8 +1,8 @@
 """Transport office permissions, live overview and audited actions."""
 
 import base64, hmac, re
-import ride
-from ride import one, require, note, by_id, BUSES, ROUTES
+from student_teacher_driver import ride
+from student_teacher_driver.ride import one, require, note, by_id, BUSES, ROUTES
 
 ACCESS = {
     "Super Administrator": ("fleet", "queries", "emergency", "delays", "accounts"),

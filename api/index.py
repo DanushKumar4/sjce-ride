@@ -7,7 +7,8 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import ride, server
+import server
+from student_teacher_driver import ride
 
 
 class Conflict(Exception):
