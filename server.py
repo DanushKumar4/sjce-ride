@@ -6,6 +6,7 @@ from http import HTTPStatus
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import make_server, WSGIServer, WSGIRequestHandler
 from student_teacher_driver import ride
+from shared import db
 from student_teacher_driver.ride import (
     ROOT,
     DEMO,
@@ -137,7 +138,8 @@ def auth(action, p):
                 429,
             )
             c.execute(
-                "INSERT OR REPLACE INTO codes VALUES(?,?,?,0)",
+                "INSERT INTO codes(email,digest,expires,attempts) VALUES(?,?,?,0) "
+                "ON CONFLICT(email) DO UPDATE SET digest=excluded.digest,expires=excluded.expires,attempts=0",
                 (email, digest(code), now() + 600),
             )
         if not os.getenv("SMTP_HOST") and DEMO:
@@ -180,7 +182,7 @@ def auth(action, p):
                 "INSERT INTO users(id,role,name,email,hash,active) VALUES(?,?,?,?,?,0)",
                 (uid, role, p["name"].strip(), email, password(p["password"])),
             )
-    except sqlite3.IntegrityError:
+    except db.INTEGRITY_ERRORS:
         raise Problem("This ID or email is already registered.", 409)
     return {"message": "Application saved. College approval required before sign-in."}
 

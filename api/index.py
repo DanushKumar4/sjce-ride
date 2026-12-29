@@ -8,7 +8,17 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
+from shared import db
 from student_teacher_driver import ride
+
+_PG_INITIALIZED = False
+
+
+def _ensure_pg_init():
+    global _PG_INITIALIZED
+    if not _PG_INITIALIZED:
+        ride.init()
+        _PG_INITIALIZED = True
 
 
 class Conflict(Exception):
@@ -55,6 +65,9 @@ def stored_request(path, body=None, etag=None):
 
 
 def run(action, p, env):
+    if db.is_postgres():
+        _ensure_pg_init()
+        return server.api(action, p, env)
     if action == "config":
         return {"demo": True, "hosted": True}
     ride.require(
@@ -71,24 +84,24 @@ def run(action, p, env):
         raw, etag = stored_request(path)
         if raw is not None and not etag:
             raise RuntimeError("Missing storage version")
-        db = sqlite3.connect(":memory:")
-        db.row_factory = sqlite3.Row
-        binding = ride.REQUEST_DB.set(db)
+        db_conn = sqlite3.connect(":memory:")
+        db_conn.row_factory = sqlite3.Row
+        binding = ride.REQUEST_DB.set(db_conn)
         try:
-            before = db.total_changes
+            before = db_conn.total_changes
             if raw is None:
                 ride.require(action == "login", "Sign in again.", 401)
                 ride.init()
             else:
-                db.deserialize(zlib.decompress(raw))
+                db_conn.deserialize(zlib.decompress(raw))
                 if not ride.one(
-                    db, "SELECT name FROM sqlite_master WHERE name='administrators'"
+                    db_conn, "SELECT name FROM sqlite_master WHERE name='administrators'"
                 ):
                     ride.init()
-            db.execute("PRAGMA foreign_keys=ON")
+            db_conn.execute("PRAGMA foreign_keys=ON")
             result = server.api(action, p, env)
-            if db.total_changes != before:
-                data = zlib.compress(db.serialize(), 3)
+            if db_conn.total_changes != before:
+                data = zlib.compress(db_conn.serialize(), 3)
                 try:
                     stored_request(path, data, etag)
                 except Conflict:
@@ -97,7 +110,7 @@ def run(action, p, env):
             return result
         finally:
             ride.REQUEST_DB.reset(binding)
-            db.close()
+            db_conn.close()
     raise ride.Problem("Trip updated in another tab. Please retry.", 409)
 
 
@@ -110,9 +123,11 @@ def app(environ, start_response):
     )[0]
     try:
         if op == "health":
+            using_pg = db.is_postgres()
             result = {
                 "service": "SJCE Ride",
-                "storage": bool(os.getenv("BLOB_READ_WRITE_TOKEN")),
+                "storage": bool(using_pg or os.getenv("BLOB_READ_WRITE_TOKEN")),
+                "database": "postgres" if using_pg else "blob-sqlite",
                 "roles": 4,
             }
         else:

@@ -4,6 +4,7 @@ import json, os, sqlite3, re, math, secrets, hashlib, time, datetime as dt
 from pathlib import Path
 from contextlib import contextmanager
 from contextvars import ContextVar
+from shared import db
 
 REQUEST_DB = ContextVar("request_db", default=None)
 
@@ -56,6 +57,10 @@ def database():
         with REQUEST_DB.get() as c:
             yield c
         return
+    if db.is_postgres():
+        with db.connect_postgres_transaction() as c:
+            yield c
+        return
     c = sqlite3.connect(DB, timeout=8)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
@@ -68,10 +73,11 @@ def database():
 
 
 def init():
-    if REQUEST_DB.get() is None:
+    if REQUEST_DB.get() is None and not db.is_postgres():
         DB.parent.mkdir(exist_ok=True, parents=True)
     with database() as c:
-        c.executescript((ROOT / "shared/schema.sql").read_text())
+        db.acquire_init_lock(c)
+        c.executescript(db.schema_path(c).read_text(encoding="utf-8"))
         if DEMO and not one(c, "SELECT id FROM users LIMIT 1"):
             rows = [
                 ("22CS1048", "student", "Karthik S.", "04", "Perumbakkam", ""),
@@ -104,7 +110,7 @@ def init():
 
 def note(c, uid, body, kind="trip", key=None):
     c.execute(
-        "INSERT OR IGNORE INTO messages(uid,created,body,kind,dedup) VALUES(?,?,?,?,?)",
+        "INSERT INTO messages(uid,created,body,kind,dedup) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",
         (uid, now(), body, kind, key),
     )
 
@@ -231,7 +237,9 @@ def counts(c, t):
     return {
         s: {"student": a, "teacher": b}
         for s, a, b in c.execute(
-            """SELECT h.stop,sum(u.role='student'),sum(u.role='teacher')
+            """SELECT h.stop,
+        SUM(CASE WHEN u.role='student' THEN 1 ELSE 0 END),
+        SUM(CASE WHEN u.role='teacher' THEN 1 ELSE 0 END)
         FROM holds h JOIN users u ON h.uid=u.id WHERE h.trip=? AND h.status='waiting' GROUP BY h.stop""",
             (t["id"],),
         )
@@ -273,7 +281,8 @@ def start(c, u, p):
     if direction == "home":
         path.reverse()
     try:
-        num = c.execute(
+        num = db.insert_id(
+            c,
             """INSERT INTO trips(driver,day,direction,slot,bus,path,started,updated)
                         VALUES(?,?,?,?,?,?,?,?)""",
             (
@@ -286,7 +295,7 @@ def start(c, u, p):
                 now(),
                 now(),
             ),
-        ).lastrowid
+        )
         for r in routes:
             c.execute(
                 "INSERT INTO claims VALUES(?,?,?,?,?)",
@@ -296,7 +305,7 @@ def start(c, u, p):
                 "UPDATE holds SET trip=? WHERE day=? AND route=? AND direction=?",
                 (num, day, r, direction),
             )
-    except sqlite3.IntegrityError:
+    except db.INTEGRITY_ERRORS:
         raise Problem(
             "This trip slot, driver or bus is already claimed. Refresh and choose another.",
             409,
@@ -698,7 +707,8 @@ def operate(c, token, action, p):
             "Choose a category and add details.",
         )
         fresh = t and t["gps"] and now() - t["gps"] <= 45 and t["phase"] != "ended"
-        rid = c.execute(
+        rid = db.insert_id(
+            c,
             "INSERT INTO reports(uid,trip,created,kind,details,lat,lon) VALUES(?,?,?,?,?,?,?)",
             (
                 u["id"],
@@ -709,7 +719,7 @@ def operate(c, token, action, p):
                 t["lat"] if fresh else None,
                 t["lon"] if fresh else None,
             ),
-        ).lastrowid
+        )
         minutes = p.get("minutes") if kind == "Delay" else None
         require(
             minutes is None or (type(minutes) == int and 1 <= minutes <= 720),
