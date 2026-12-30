@@ -23,7 +23,7 @@ def seed(c):
     ):
         return
     if c.execute(
-        "INSERT INTO users(id,name,role,email,hash) VALUES(?,?,'admin',?,?) ON CONFLICT DO NOTHING",
+        "INSERT OR IGNORE INTO users(id,name,role,email,hash) VALUES(?,?,'admin',?,?)",
         (
             DEMO_ID,
             "Dr. Aravind",
@@ -103,7 +103,7 @@ def state(c, u, scope):
         c,
         "SELECT * FROM ("
         + CASES
-        + ") AS cases WHERE area IN ("
+        + ") WHERE area IN ("
         + ",".join("?" for _ in allowed)
         + ") ORDER BY id DESC",
         *allowed,
@@ -277,7 +277,7 @@ def change(c, u, p, access):
         409,
     )
     c.execute(
-        "INSERT INTO case_state(report,bus) VALUES(?,?) ON CONFLICT DO NOTHING", (rid, r["bus"])
+        "INSERT OR IGNORE INTO case_state(report,bus) VALUES(?,?)", (rid, r["bus"])
     )
     t = by_id(c, r["trip"])
     op = p["op"]
@@ -472,11 +472,10 @@ def example(c, u):
             None,
         ),
     ):
-        rid = ride.db.insert_id(
-            c,
+        rid = c.execute(
             "INSERT INTO reports(uid,trip,created,kind,details,delivery) VALUES(?,?,?,?,?,'Demo report')",
             (uid, t["id"], ride.now(), kind, details),
-        )
+        ).lastrowid
         c.execute(
             "INSERT INTO case_state(report,bus,minutes) VALUES(?,?,?)",
             (rid, t["bus"], minutes),

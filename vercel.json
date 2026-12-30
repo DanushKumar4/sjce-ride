@@ -1,30 +1,21 @@
 {
   "framework": null,
-  "buildCommand": "a=admin_portal/frontend && mkdir -p public && cp -R student_teacher_driver/frontend/. public/ && cp -R shared/assets public/ && cp $a/admin.js $a/admin.css public/ && cp $a/admin.html public/views/ && cp public/views/login.html public/index.html",
+  "buildCommand": "mkdir -p public && cp -R student_teacher_driver/frontend/. public/ && cp -R shared/assets public/ && cp admin_portal/frontend/admin.js admin_portal/frontend/admin.css public/ && cp admin_portal/frontend/admin.html public/views/ && cp public/views/login.html public/index.html",
   "outputDirectory": "public",
   "functions": {
     "api/index.py": {
-      "includeFiles": "{shared/network.json,shared/schema.sql,shared/schema.postgres.sql,shared/db.py,student_teacher_driver/*.py,admin_portal/*.py,server.py}"
+      "includeFiles": "{shared/network.json,shared/schema.sql,student_teacher_driver/*.py,admin_portal/*.py,server.py}"
     }
   },
   "rewrites": [
-    {
-      "source": "/admin",
-      "destination": "/views/admin.html"
-    },
-    {
-      "source": "/api/:operation",
-      "destination": "/api/index?op=:operation"
-    }
+    { "source": "/admin", "destination": "/views/admin.html" },
+    { "source": "/api/:operation", "destination": "/api/index?op=:operation" }
   ],
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
         {
           "key": "Referrer-Policy",
           "value": "strict-origin-when-cross-origin"
